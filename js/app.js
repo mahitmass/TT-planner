@@ -7,16 +7,28 @@ if ("serviceWorker" in navigator) {
       console.log("Update Available Notification Received");
       try {
         // Safely evaluate the new data
-        const getNewSchedule = new Function(event.data.payload + '\nreturn scheduleMap;');
-        const newScheduleMap = getNewSchedule();
+        const getNewData = new Function(
+          event.data.payload +
+          '\nreturn { scheduleMap: typeof scheduleMap !== "undefined" ? scheduleMap : {}, electivesConfig: typeof electivesConfig !== "undefined" ? electivesConfig : {} };'
+        );
+        const newData = getNewData();
+        const newScheduleMap = newData.scheduleMap || {};
+        const newElectivesConfig = newData.electivesConfig || {};
 
+        const oldSems = JSON.stringify(Object.keys(typeof scheduleMap !== 'undefined' ? scheduleMap : {}).sort());
+        const newSems = JSON.stringify(Object.keys(newScheduleMap).sort());
+
+        const currentSem = Storage.get('selectedSemester', Object.keys(newScheduleMap)[0] || '4');
         const currentBatch = Storage.get('selectedBatch', 'A1');
 
-        const oldBatchSchedule = JSON.stringify(scheduleMap?.[currentBatch] || []);
-        const newBatchSchedule = JSON.stringify(newScheduleMap?.[currentBatch] || []);
+        const oldBatchSchedule = JSON.stringify((typeof scheduleMap !== 'undefined' ? scheduleMap?.[currentSem]?.[currentBatch] : null) || []);
+        const newBatchSchedule = JSON.stringify(newScheduleMap?.[currentSem]?.[currentBatch] || []);
 
-        if (oldBatchSchedule !== newBatchSchedule) {
-          console.log("Current batch data changed. Showing Update button.");
+        const oldElec = JSON.stringify((typeof electivesConfig !== 'undefined' ? electivesConfig?.[currentSem] : null) || {});
+        const newElec = JSON.stringify(newElectivesConfig?.[currentSem] || {});
+
+        if (oldSems !== newSems || oldBatchSchedule !== newBatchSchedule || oldElec !== newElec) {
+          console.log("Timetable update detected. Showing Update button.");
           const updateBtn = document.getElementById('smart-update-btn');
           if (updateBtn) updateBtn.classList.remove('hidden');
         } else {
@@ -115,6 +127,9 @@ const TimetableApp = (function () {
   // ==================== SHARED BATCHES HELPER ====================
   function findSharedBatches(targetClass) {
     if (state.isTeacherMode || state.isRoomMode || state.isCustomMode) return [];
+    if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
+      return targetClass.sharedBatches;
+    }
     if (!scheduleMap || !scheduleMap[state.currentSemester]) return [];
     
     const semData = scheduleMap[state.currentSemester];
@@ -190,6 +205,44 @@ const TimetableApp = (function () {
                 });
               }
             }
+          });
+        });
+      });
+    }
+
+    // Also include elective classes held in this room
+    if (typeof electivesConfig !== 'undefined' && electivesConfig) {
+      Object.values(electivesConfig).forEach(cfg => {
+        Object.values(cfg.options || {}).forEach(opts => {
+          opts.forEach(opt => {
+            (opt.slots || []).forEach(slot => {
+              if (slot.code === roomCode) {
+                let existing = roomSchedule.find(c =>
+                  c.day === slot.day &&
+                  c.start === slot.start &&
+                  c.duration === slot.duration &&
+                  c.title === slot.title &&
+                  c.teacher === slot.teacher &&
+                  c.type === slot.type
+                );
+                if (existing) {
+                  (slot.batches || []).forEach(b => {
+                    if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
+                  });
+                } else {
+                  roomSchedule.push({
+                    day: slot.day,
+                    start: slot.start,
+                    duration: slot.duration,
+                    title: slot.title,
+                    code: slot.code,
+                    teacher: slot.teacher,
+                    type: slot.type,
+                    batchNames: [...(slot.batches || [])]
+                  });
+                }
+              }
+            });
           });
         });
       });
@@ -373,6 +426,95 @@ const TimetableApp = (function () {
     editingCardIndex: -1
   };
 
+  // ==================== ELECTIVES & SEMESTER HELPERS ====================
+  function getAvailableSemesters() {
+    if (typeof scheduleMap === 'undefined' || !scheduleMap) return [];
+    return Object.keys(scheduleMap).sort((a, b) => Number(a) - Number(b));
+  }
+
+  function getAvailableSeries(sem) {
+    if (typeof batchSeries === 'undefined' || !batchSeries || !batchSeries[sem]) return ['62'];
+    const unique = [...new Set(Object.values(batchSeries[sem]))].sort((a, b) => Number(a) - Number(b));
+    return unique.length > 0 ? unique : ['62'];
+  }
+
+  function getSelectedElectives(sem) {
+    return Storage.getJSON(`selectedElectives_${sem}`, {}) || {};
+  }
+
+  function saveSelectedElectives(sem, selections) {
+    Storage.setJSON(`selectedElectives_${sem}`, selections || {});
+  }
+
+  function getBatchElectiveCategories(sem, batch) {
+    if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[sem]) return [];
+    const cfg = electivesConfig[sem];
+    return (cfg.categories || []).filter(cat => {
+      const opts = (cfg.options && cfg.options[cat.id]) || [];
+      return opts.some(opt => (opt.batches || []).includes(batch));
+    });
+  }
+
+  function getElectiveSlotsForBatch(sem, batch, selections) {
+    if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[sem]) return [];
+    const cfg = electivesConfig[sem];
+    const picked = selections || getSelectedElectives(sem);
+    const extra = [];
+
+    (cfg.categories || []).forEach(cat => {
+      const chosenCode = picked[cat.id];
+      if (!chosenCode) return;
+      const opt = ((cfg.options && cfg.options[cat.id]) || []).find(o => o.code === chosenCode);
+      if (!opt) return;
+      (opt.slots || []).forEach(slot => {
+        if ((slot.batches || []).includes(batch)) {
+          extra.push({
+            day: slot.day,
+            start: slot.start,
+            duration: slot.duration,
+            title: slot.title,
+            code: slot.code,
+            teacher: slot.teacher,
+            type: slot.type,
+            electiveCategory: cat.id,
+            electiveCode: opt.code,
+            sharedBatches: (slot.batches || []).filter(b => b !== batch)
+          });
+        }
+      });
+    });
+
+    return extra;
+  }
+
+  function getOfficialSchedule(sem, batch) {
+    let base = [];
+    if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem] && scheduleMap[sem][batch]) {
+      base = JSON.parse(JSON.stringify(scheduleMap[sem][batch]));
+    }
+    const elecSlots = getElectiveSlotsForBatch(sem, batch);
+    return base.concat(elecSlots);
+  }
+
+  function updateElectivesTriggerUI() {
+    const group = document.getElementById('electives-filter-group');
+    const textEl = document.getElementById('electives-trigger-text');
+    if (!group || !textEl) return;
+
+    const cats = getBatchElectiveCategories(state.currentSemester, state.currentBatch);
+    if (cats.length === 0) {
+      group.classList.add('hidden');
+      return;
+    }
+
+    group.classList.remove('hidden');
+    const picked = getSelectedElectives(state.currentSemester);
+    const count = cats.filter(cat => picked[cat.id]).length;
+    textEl.textContent = count > 0
+      ? `${count}/${cats.length} Electives Selected`
+      : 'Pick Your Electives';
+  }
+
   // ==================== CUSTOM SCHEDULE MODULE ====================
   // Smart sync: unedited classes always come from official.
   // Only user-edited/added classes are stored separately.
@@ -399,10 +541,7 @@ const TimetableApp = (function () {
       if (!oldData) return null; // Nothing to migrate
 
       // Get current official schedule
-      let official = [];
-      if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem] && scheduleMap[sem][batch]) {
-        official = scheduleMap[sem][batch];
-      }
+      const official = getOfficialSchedule(sem, batch);
 
       const edits = [];
       // Compare each old entry to official
@@ -460,11 +599,8 @@ const TimetableApp = (function () {
       }
       if (!edits) edits = [];
 
-      // Start with a deep clone of official
-      let official = [];
-      if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem] && scheduleMap[sem][batch]) {
-        official = JSON.parse(JSON.stringify(scheduleMap[sem][batch]));
-      }
+      // Start with a deep clone of official (core + selected electives)
+      const official = getOfficialSchedule(sem, batch);
 
       // Build a set of deleted original keys
       const deletedKeys = new Set();
@@ -523,11 +659,8 @@ const TimetableApp = (function () {
       const originalCls = currentSchedule[mergedIndex];
       let edits = CustomSchedule.loadEdits(sem, batch) || [];
 
-      // Get official schedule to check if this was an official class
-      let official = [];
-      if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem] && scheduleMap[sem][batch]) {
-        official = scheduleMap[sem][batch];
-      }
+      // Get official schedule (core + selected electives) to check if this was an official class
+      const official = getOfficialSchedule(sem, batch);
 
       // Find if this class matches an official entry
       const officialMatch = official.find(o => CustomSchedule._classKey(o) === CustomSchedule._classKey(originalCls));
@@ -574,11 +707,8 @@ const TimetableApp = (function () {
       const cls = currentSchedule[mergedIndex];
       let edits = CustomSchedule.loadEdits(sem, batch) || [];
 
-      // Get official schedule
-      let official = [];
-      if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem] && scheduleMap[sem][batch]) {
-        official = scheduleMap[sem][batch];
-      }
+      // Get official schedule (core + selected electives)
+      const official = getOfficialSchedule(sem, batch);
 
       const officialMatch = official.find(o => CustomSchedule._classKey(o) === CustomSchedule._classKey(cls));
 
@@ -623,6 +753,9 @@ const TimetableApp = (function () {
   // ==================== SHARED BATCHES HELPER ====================
   function findSharedBatches(targetClass) {
     if (state.isTeacherMode || state.isRoomMode || state.isCustomMode) return [];
+    if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
+      return targetClass.sharedBatches;
+    }
     if (!scheduleMap || !scheduleMap[state.currentSemester]) return [];
     
     const semData = scheduleMap[state.currentSemester];
@@ -693,6 +826,44 @@ const TimetableApp = (function () {
       });
     }
 
+    // Also include elective classes held in this room
+    if (typeof electivesConfig !== 'undefined' && electivesConfig) {
+      Object.values(electivesConfig).forEach(cfg => {
+        Object.values(cfg.options || {}).forEach(opts => {
+          opts.forEach(opt => {
+            (opt.slots || []).forEach(slot => {
+              if (slot.code === roomCode) {
+                let existing = roomSchedule.find(c =>
+                  c.day === slot.day &&
+                  c.start === slot.start &&
+                  c.duration === slot.duration &&
+                  c.title === slot.title &&
+                  c.teacher === slot.teacher &&
+                  c.type === slot.type
+                );
+                if (existing) {
+                  (slot.batches || []).forEach(b => {
+                    if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
+                  });
+                } else {
+                  roomSchedule.push({
+                    day: slot.day,
+                    start: slot.start,
+                    duration: slot.duration,
+                    title: slot.title,
+                    code: slot.code,
+                    teacher: slot.teacher,
+                    type: slot.type,
+                    batchNames: [...(slot.batches || [])]
+                  });
+                }
+              }
+            });
+          });
+        });
+      });
+    }
+
     state.currentSchedule = roomSchedule;
     renderInitialViews();
     
@@ -755,8 +926,12 @@ const TimetableApp = (function () {
 
     initAddClassForm();
     initTeacherSearch();
+    initElectiveModal();
     renderInitialViews();
     startActiveHighlighting();
+
+    // Auto-prompt first-time visitors (including returning PWA users upgrading to a new sem with electives)
+    maybePromptElectives(state.currentSemester, state.currentBatch);
 
     // FIX LAYOUT
     setTimeout(() => {
@@ -795,16 +970,23 @@ const TimetableApp = (function () {
   }
 
   function loadSavedPreferences() {
-
-    const savedBatch = Storage.get('selectedBatch', 'A1');
-    state.currentBatch = savedBatch;
-
-    // Check inside the semester!
-    if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[state.currentSemester] && scheduleMap[state.currentSemester][savedBatch]) {
-      state.currentSchedule = scheduleMap[state.currentSemester][savedBatch];
-    } else {
-      state.currentSchedule = [];
+    const availableSems = getAvailableSemesters();
+    if (availableSems.length > 0 && !availableSems.includes(String(state.currentSemester))) {
+      state.currentSemester = availableSems[0];
+      Storage.set('selectedSemester', state.currentSemester);
     }
+
+    let savedBatch = Storage.get('selectedBatch', 'A1');
+    if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[state.currentSemester]) {
+      const semBatches = Object.keys(scheduleMap[state.currentSemester]).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      if (!scheduleMap[state.currentSemester][savedBatch] && semBatches.length > 0) {
+        savedBatch = semBatches[0];
+      }
+    }
+    state.currentBatch = savedBatch;
+    state.currentSchedule = getOfficialSchedule(state.currentSemester, state.currentBatch);
 
     state.currentView = Storage.get('preferredView', 'swipe');
     const savedTheme = Storage.get('theme', 'dark');
@@ -971,12 +1153,17 @@ const TimetableApp = (function () {
             🏛 ${cls.code} <span class="info-icon">i</span>
         </span>`;
 
+    const electiveTagHtml = cls.electiveCategory
+      ? `<span class="info-badge elective-tag">${cls.electiveCategory.toUpperCase().replace('1', '-1')}</span>`
+      : '';
+
     card.innerHTML = `
       <div class="time-slot">${formatTimeRange(cls.start, cls.duration)}</div>
       <div class="subject-name">${displayTitle}</div>
       <div class="card-footer">
         ${roomBadgeHtml}
         ${sharedBatchesHtml}
+        ${electiveTagHtml}
         <span class="info-badge">👨‍🏫 ${displayTeacher}</span>
         <span class="info-badge">${cls.type.toUpperCase()}</span>
       </div>
@@ -1184,16 +1371,29 @@ const TimetableApp = (function () {
     return cell; // <--- This is CRITICAL
   }
   function initializeBatchDropdown() {
-    const availableSems = typeof scheduleMap !== 'undefined' ? Object.keys(scheduleMap) : ['3'];
-    if (!availableSems.includes(state.currentSemester)) {
-      state.currentSemester = availableSems[0] || '3';
+    const availableSems = getAvailableSemesters();
+    if (availableSems.length > 0 && !availableSems.includes(String(state.currentSemester))) {
+      state.currentSemester = availableSems[0];
+      Storage.set('selectedSemester', state.currentSemester);
     }
 
+    const semBtn = document.getElementById('semester-trigger-btn');
     const semText = document.getElementById('semester-text');
+    const semArrow = document.getElementById('semester-arrow');
     if (semText) semText.textContent = `Semester ${state.currentSemester}`;
+    if (semBtn) {
+      const locked = availableSems.length <= 1;
+      semBtn.disabled = locked;
+      semBtn.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      semBtn.classList.toggle('locked-sem', locked);
+      if (semArrow) semArrow.style.display = locked ? 'none' : 'inline';
+    }
 
     if (scheduleMap && scheduleMap[state.currentSemester] && !scheduleMap[state.currentSemester][state.currentBatch]) {
-      state.currentBatch = Object.keys(scheduleMap[state.currentSemester])[0] || 'A1';
+      const sortedBatches = Object.keys(scheduleMap[state.currentSemester]).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      state.currentBatch = sortedBatches[0] || 'A1';
     }
 
     const current = state.currentBatch;
@@ -1206,11 +1406,22 @@ const TimetableApp = (function () {
       document.body.classList.remove('series-128');
     }
 
+    const availableSeries = getAvailableSeries(state.currentSemester);
+    const seriesTrigger = document.getElementById('series-trigger-btn');
     const seriesBtn = document.getElementById('series-text');
+    const seriesArrow = document.getElementById('series-arrow');
     if (seriesBtn) seriesBtn.textContent = is128 ? "128 Series" : "62 Series";
+    if (seriesTrigger) {
+      const seriesLocked = availableSeries.length <= 1;
+      seriesTrigger.disabled = seriesLocked;
+      seriesTrigger.setAttribute('aria-disabled', seriesLocked ? 'true' : 'false');
+      seriesTrigger.classList.toggle('locked-series', seriesLocked);
+      if (seriesArrow) seriesArrow.style.display = seriesLocked ? 'none' : 'inline';
+    }
 
     updateTriggerText();
     populateBatchGrid(is128 ? "128" : "62");
+    updateElectivesTriggerUI();
   }
 
   function toggleSemester() {
@@ -1218,10 +1429,10 @@ const TimetableApp = (function () {
     if (!semText) return;
     if (typeof scheduleMap === 'undefined') return;
 
-    const availableSems = Object.keys(scheduleMap).sort();
+    const availableSems = getAvailableSemesters();
     if (availableSems.length <= 1) return;
 
-    let currentIndex = availableSems.indexOf(state.currentSemester);
+    let currentIndex = availableSems.indexOf(String(state.currentSemester));
     let nextIndex = (currentIndex + 1) % availableSems.length;
     let nextSem = availableSems[nextIndex];
 
@@ -1229,15 +1440,22 @@ const TimetableApp = (function () {
     Storage.set('selectedSemester', nextSem);
     semText.textContent = `Semester ${nextSem}`;
 
-    const semBatches = Object.keys(scheduleMap[nextSem] || {});
+    const semBatches = Object.keys(scheduleMap[nextSem] || {}).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
     if (semBatches.length > 0) {
       selectBatch(semBatches[0]);
     } else {
       populateBatchGrid();
     }
+    initializeBatchDropdown();
+    maybePromptElectives(nextSem, state.currentBatch);
   }
 
   function toggleSeries() {
+    const availableSeries = getAvailableSeries(state.currentSemester);
+    if (availableSeries.length <= 1) return;
+
     const seriesText = document.getElementById('series-text');
     if (!seriesText) return;
 
@@ -1357,13 +1575,12 @@ const TimetableApp = (function () {
 
     if (state.isCustomMode) {
       state.currentSchedule = CustomSchedule.ensureClone(state.currentSemester, batchName);
-    } else if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[state.currentSemester] && scheduleMap[state.currentSemester][batchName]) {
-      state.currentSchedule = scheduleMap[state.currentSemester][batchName];
     } else {
-      state.currentSchedule = [];
+      state.currentSchedule = getOfficialSchedule(state.currentSemester, batchName);
     }
 
     updateTriggerText();
+    updateElectivesTriggerUI();
     populateBatchGrid(is128 ? "128" : "62");
     BatchScroller.init();
     renderInitialViews();
@@ -1699,12 +1916,14 @@ const TimetableApp = (function () {
       const displayTitle = isFormatted ? rawTitle : (getSubjectFullTitle(rawTitle, cls.type) || rawTitle);
       const displayTeacher = getTeacherDisplayName(cls.teacher);
 
-      const separator = index > 0 ? '<div style="height: 1px; background: rgba(255,255,255,0.1); margin: 6px 0;"></div>' : '';
+      const sep = index > 0 ? '<div style="height: 1px; background: rgba(255,255,255,0.1); margin: 6px 0;"></div>' : '';
+      const typeLabel = cls.type.charAt(0).toUpperCase() + cls.type.slice(1);
+      const elecSuffix = cls.electiveCategory ? ` (${cls.electiveCategory.toUpperCase().replace('1', '-1')})` : '';
 
-      subjectHtml += `${separator}<div>${displayTitle}</div>`;
-      typeHtml += `${separator}<div>${cls.type.charAt(0).toUpperCase() + cls.type.slice(1)}</div>`;
-      teacherHtml += `${separator}<div>${displayTeacher}</div>`;
-      roomHtml += `${separator}<div>${cls.code} <span class="modal-glow-btn" onclick="window.showRoomPopup(event, '${cls.code}')">i</span></div>`;
+      subjectHtml += `${sep}<div>${displayTitle}</div>`;
+      typeHtml += `${sep}<div>${typeLabel}${elecSuffix}</div>`;
+      teacherHtml += `${sep}<div>${displayTeacher}</div>`;
+      roomHtml += `${sep}<div>${cls.code} <span class="modal-glow-btn" onclick="window.showRoomPopup(event, '${cls.code}')">i</span></div>`;
     });
 
     const displayTime = formatTimeRange(primaryCls.start, primaryCls.duration);
@@ -2108,24 +2327,33 @@ const TimetableApp = (function () {
     if (dom.floatingBatch) dom.floatingBatch.textContent = `PROF. ${targetCode}`;
 
     const slotMap = new Map();
+    const recordTeacherSlot = (cls, batchList) => {
+      const teachers = (cls.teacher || '').split(/[/,]/).map(t => t.trim());
+      if (!teachers.includes(targetCode)) return;
+      const key = `${cls.day}-${cls.start}-${cls.title}-${cls.code}`;
+      if (!slotMap.has(key)) {
+        slotMap.set(key, { ...cls, batchNames: [...batchList] });
+      } else {
+        const existing = slotMap.get(key);
+        batchList.forEach(b => {
+          if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
+        });
+      }
+    };
+
     if (typeof scheduleMap !== 'undefined') {
       Object.keys(scheduleMap || {}).forEach(semId => {
         const semBatches = scheduleMap[semId];
         Object.keys(semBatches || {}).forEach(batchName => {
-          const batchClasses = semBatches[batchName];
-          batchClasses.forEach(cls => {
-            const teachers = cls.teacher.split(/[/,]/).map(t => t.trim());
-            if (teachers.includes(targetCode)) {
-              const key = `${cls.day}-${cls.start}`;
-              if (!slotMap.has(key)) {
-                slotMap.set(key, { ...cls, batchNames: [batchName] });
-              } else {
-                const existing = slotMap.get(key);
-                if (!existing.batchNames.includes(batchName)) {
-                  existing.batchNames.push(batchName);
-                }
-              }
-            }
+          semBatches[batchName].forEach(cls => recordTeacherSlot(cls, [batchName]));
+        });
+      });
+    }
+    if (typeof electivesConfig !== 'undefined' && electivesConfig) {
+      Object.values(electivesConfig).forEach(cfg => {
+        Object.values(cfg.options || {}).forEach(opts => {
+          opts.forEach(opt => {
+            (opt.slots || []).forEach(slot => recordTeacherSlot(slot, slot.batches || []));
           });
         });
       });
@@ -2173,12 +2401,8 @@ const TimetableApp = (function () {
       document.body.classList.remove('custom-mode');
       if (swipeBtn) { swipeBtn.classList.remove('custom-active'); swipeBtn.textContent = '📋'; }
       if (fab) fab.style.display = 'none';
-      // Restore official schedule
-      if (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[state.currentSemester] && scheduleMap[state.currentSemester][state.currentBatch]) {
-        state.currentSchedule = scheduleMap[state.currentSemester][state.currentBatch];
-      } else {
-        state.currentSchedule = [];
-      }
+      // Restore official schedule (core + selected electives)
+      state.currentSchedule = getOfficialSchedule(state.currentSemester, state.currentBatch);
       showToast('📋 Official Mode');
     }
 
@@ -2753,6 +2977,204 @@ const TimetableApp = (function () {
     });
   }
 
+  // ==================== ELECTIVE PICKER MODAL ====================
+  let electiveDraft = {};
+  let electiveDraftBatch = '';
+
+  function maybePromptElectives(sem, batch) {
+    const cats = getBatchElectiveCategories(sem, batch);
+    if (cats.length === 0) return;
+    const done = Storage.get(`electivesSetupDone_${sem}`, 'false') === 'true';
+    if (!done) {
+      openElectiveModal();
+    }
+  }
+
+  function initElectiveModal() {
+    const modal = document.getElementById('elective-modal');
+    if (!modal) return;
+
+    // Prevent horizontal elective swipes from moving the background day carousel
+    ['touchstart', 'touchmove', 'touchend', 'wheel'].forEach(evtName => {
+      modal.addEventListener(evtName, (e) => e.stopPropagation(), { passive: true });
+    });
+
+    const closeBtn = document.getElementById('elective-close-btn');
+    const skipBtn = document.getElementById('elective-skip-btn');
+    const saveBtn = document.getElementById('elective-save-btn');
+    const batchSelect = document.getElementById('elective-batch-select');
+
+    const markDoneAndClose = () => {
+      Storage.set(`electivesSetupDone_${state.currentSemester}`, 'true');
+      closeElectiveModal();
+    };
+
+    if (closeBtn) closeBtn.onclick = markDoneAndClose;
+    if (skipBtn) skipBtn.onclick = markDoneAndClose;
+    if (saveBtn) saveBtn.onclick = saveElectiveSelection;
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) markDoneAndClose();
+    });
+
+    if (batchSelect) {
+      batchSelect.addEventListener('change', (e) => {
+        electiveDraftBatch = e.target.value;
+        // Drop any drafted choice not offered to the newly chosen batch
+        const cfg = electivesConfig?.[state.currentSemester];
+        if (cfg && cfg.options) {
+          Object.keys(electiveDraft).forEach(catId => {
+            const code = electiveDraft[catId];
+            const stillValid = (cfg.options[catId] || []).some(o => o.code === code && (o.batches || []).includes(electiveDraftBatch));
+            if (!stillValid) delete electiveDraft[catId];
+          });
+        }
+        renderElectiveModalRows(state.currentSemester, electiveDraftBatch);
+      });
+    }
+  }
+
+  function updateElectiveSaveButton() {
+    const saveBtn = document.getElementById('elective-save-btn');
+    if (!saveBtn) return;
+    const count = Object.values(electiveDraft).filter(Boolean).length;
+    saveBtn.textContent = count > 0 ? `Save (${count} selected)` : 'Save & Apply';
+  }
+
+  function renderElectiveModalRows(sem, batch) {
+    const container = document.getElementById('elective-rows-container');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[sem]) {
+      container.innerHTML = '<div class="elective-empty-msg">No electives configured for this semester.</div>';
+      updateElectiveSaveButton();
+      return;
+    }
+
+    const cfg = electivesConfig[sem];
+    const cats = cfg.categories || [];
+    const dayShort = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    cats.forEach(cat => {
+      const opts = ((cfg.options && cfg.options[cat.id]) || []).filter(o => (o.batches || []).includes(batch));
+
+      const block = document.createElement('div');
+      block.className = 'elective-row-block';
+
+      const header = document.createElement('div');
+      header.className = 'elective-row-header';
+      header.innerHTML = `
+        <span class="elective-row-title">${cat.label}</span>
+        ${opts.length > 2 ? '<span class="elective-swipe-hint">Swipe →</span>' : ''}
+      `;
+      block.appendChild(header);
+
+      if (opts.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'elective-empty-msg';
+        empty.textContent = `No ${cat.id.toUpperCase()} options scheduled for batch ${batch}.`;
+        block.appendChild(empty);
+        container.appendChild(block);
+        return;
+      }
+
+      const carousel = document.createElement('div');
+      carousel.className = 'elective-carousel';
+
+      opts.forEach(opt => {
+        const batchSlots = (opt.slots || []).filter(sl => (sl.batches || []).includes(batch));
+        const teachers = [...new Set(batchSlots.flatMap(sl => (sl.teacher || '').split(/[\/,]+/).map(t => t.trim()).filter(Boolean)))];
+        const hasLab = batchSlots.some(sl => sl.type === 'lab');
+        const daysLabel = [...new Set(batchSlots.map(sl => dayShort[sl.day]).filter(Boolean))].join(', ');
+        const isSelected = electiveDraft[cat.id] === opt.code;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `elective-card${isSelected ? ' selected' : ''}`;
+        card.dataset.category = cat.id;
+        card.dataset.code = opt.code;
+        card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        card.innerHTML = `
+          <div class="elective-card-top">
+            <span class="elective-code-pill">${opt.code}</span>
+            <span class="elective-check">✓</span>
+          </div>
+          <div class="elective-card-title">${opt.title}</div>
+          <div class="elective-card-meta">${teachers.slice(0, 2).join(', ') || 'TBA'} • ${batchSlots.length} slot${batchSlots.length === 1 ? '' : 's'}${hasLab ? ' + Lab' : ''}${daysLabel ? ' (' + daysLabel + ')' : ''}</div>
+        `;
+
+        card.onclick = () => {
+          if (electiveDraft[cat.id] === opt.code) {
+            delete electiveDraft[cat.id];
+          } else {
+            electiveDraft[cat.id] = opt.code;
+          }
+          carousel.querySelectorAll('.elective-card').forEach(c => {
+            const active = c.dataset.code === electiveDraft[cat.id];
+            c.classList.toggle('selected', active);
+            c.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          updateElectiveSaveButton();
+        };
+
+        carousel.appendChild(card);
+      });
+
+      block.appendChild(carousel);
+      container.appendChild(block);
+    });
+
+    updateElectiveSaveButton();
+  }
+
+  function openElectiveModal() {
+    const modal = document.getElementById('elective-modal');
+    if (!modal) return;
+    if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[state.currentSemester]) return;
+
+    // Close filter panel if open so modal sits cleanly above
+    if (dom.filterPanel && dom.filterPanel.classList.contains('expanded')) {
+      toggleFilterPanel();
+    }
+
+    const titleEl = document.getElementById('elective-modal-title');
+    if (titleEl) titleEl.textContent = `Semester ${state.currentSemester} Electives`;
+
+    electiveDraftBatch = state.currentBatch;
+    electiveDraft = { ...getSelectedElectives(state.currentSemester) };
+
+    const batchSelect = document.getElementById('elective-batch-select');
+    if (batchSelect && scheduleMap && scheduleMap[state.currentSemester]) {
+      const semBatches = Object.keys(scheduleMap[state.currentSemester]).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      batchSelect.innerHTML = semBatches.map(b =>
+        `<option value="${b}" ${b === electiveDraftBatch ? 'selected' : ''}>${b}</option>`
+      ).join('');
+    }
+
+    renderElectiveModalRows(state.currentSemester, electiveDraftBatch);
+    modal.classList.remove('hidden-modal');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeElectiveModal() {
+    const modal = document.getElementById('elective-modal');
+    if (!modal) return;
+    modal.classList.add('hidden-modal');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function saveElectiveSelection() {
+    saveSelectedElectives(state.currentSemester, electiveDraft);
+    Storage.set(`electivesSetupDone_${state.currentSemester}`, 'true');
+    closeElectiveModal();
+    selectBatch(electiveDraftBatch || state.currentBatch);
+    const count = Object.values(electiveDraft).filter(Boolean).length;
+    showToast(count > 0 ? `✅ Saved ${count} elective${count === 1 ? '' : 's'}` : '📋 Showing core subjects');
+  }
+
   // Public API
   return {
     init,
@@ -2766,7 +3188,9 @@ const TimetableApp = (function () {
     toggleBatchGrid,
     forceUpdateCheck,
     toggleCustomMode,
-    takeScreenshot
+    takeScreenshot,
+    openElectiveModal,
+    closeElectiveModal
   };
 })();
 

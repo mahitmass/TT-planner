@@ -15,7 +15,11 @@ const rawData = JSON.parse(fs.readFileSync('parsed_output.json', 'utf8'));
 // Smart Subject Lookup: Handles both "24B11CS312" and "CS312" automatically!
 function getSubjectName(code, semester) {
     let cleanCode = code.replace(/\(.*\)/, '').trim();
-    let subjDict = (semester == 1 || semester == '1') ? dictionaries.subjectsSem1 : dictionaries.subjectsSem3;
+    let subjDict = (semester == 1 || semester == '1')
+        ? dictionaries.subjectsSem1
+        : (semester == 4 || semester == '4')
+            ? dictionaries.subjectsSem4
+            : dictionaries.subjectsSem3;
     if (!subjDict) subjDict = {};
 
     // Try exact match first (e.g., 24B11CS312)
@@ -61,6 +65,9 @@ rawData.forEach(entry => {
     
     // Strip "Lab" or "(Lab)" from the title (case insensitive) at the end of the string
     finalSubject = finalSubject.replace(/\s*\(?Lab\)?$/ig, '').trim();
+    if (entry.subBatch) {
+        finalSubject = `${finalSubject} (G${entry.subBatch})`;
+    }
 
     let finalDuration = entry.duration;
     const is128Batch = entry.series === "128";
@@ -133,8 +140,100 @@ if (totalParsedBatches < 5) {
     process.exit(1);
 }
 
+// === BUILD ELECTIVES CONFIG (per semester) ===
+const electivesConfigObj = {};
+if (fs.existsSync('parsed_electives.json')) {
+    const rawElectives = JSON.parse(fs.readFileSync('parsed_electives.json', 'utf8'));
+    const bySem = {};
+    rawElectives.forEach(e => {
+        const semKey = String(e.semester || '4');
+        if (!bySem[semKey]) bySem[semKey] = [];
+        bySem[semKey].push(e);
+    });
+
+    Object.keys(bySem).sort().forEach(semKey => {
+        const realBatches = Object.keys(finalBatches[semKey] || {})
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
+        const categoryMeta = {
+            de1: { id: 'de1', label: 'DE-1 (Dept. Elective)' },
+            hss1: { id: 'hss1', label: 'HSS-1 (HSS Elective)' }
+        };
+        const catOptions = {};
+
+        bySem[semKey].forEach(entry => {
+            const cat = entry.category;
+            if (!catOptions[cat]) catOptions[cat] = new Map();
+            const optMap = catOptions[cat];
+
+            if (!optMap.has(entry.code)) {
+                const fullTitle = getSubjectName(entry.code, semKey);
+                optMap.set(entry.code, {
+                    code: entry.code,
+                    title: fullTitle,
+                    batches: new Set(),
+                    slots: []
+                });
+            }
+
+            // Resolve applicable real batches (skips phantom ranges like B13!)
+            let applicableBatches = [];
+            if (entry.batchLetters && entry.batchLetters.length > 0) {
+                applicableBatches = realBatches.filter(b => entry.batchLetters.includes(b.charAt(0).toUpperCase()));
+            } else if (entry.explicitBatches && entry.explicitBatches.length > 0) {
+                applicableBatches = realBatches.filter(b => entry.explicitBatches.includes(b));
+            }
+            if (applicableBatches.length === 0) return;
+
+            const opt = optMap.get(entry.code);
+            applicableBatches.forEach(b => opt.batches.add(b));
+
+            const slotTitle = getSubjectName(entry.rawSubject || entry.code, semKey)
+                .replace(/\s*\(?Lab\)?$/ig, '').trim();
+
+            opt.slots.push({
+                day: entry.day,
+                start: entry.start,
+                duration: entry.duration,
+                title: slotTitle,
+                code: entry.room,
+                teacher: entry.teacher,
+                type: entry.type.toLowerCase(),
+                batches: applicableBatches
+            });
+        });
+
+        const categories = [];
+        const options = {};
+        ['de1', 'hss1'].forEach(catId => {
+            if (catOptions[catId] && catOptions[catId].size > 0) {
+                categories.push(categoryMeta[catId]);
+                options[catId] = Array.from(catOptions[catId].values())
+                    .map(opt => {
+                        opt.slots.sort((a, b) => a.day !== b.day ? a.day - b.day : (a.start !== b.start ? a.start - b.start : a.code.localeCompare(b.code)));
+                        return {
+                            code: opt.code,
+                            title: opt.title,
+                            batches: Array.from(opt.batches).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
+                            slots: opt.slots
+                        };
+                    })
+                    .sort((a, b) => a.title.localeCompare(b.title));
+            }
+        });
+
+        if (categories.length > 0) {
+            electivesConfigObj[semKey] = {
+                version: `sem${semKey}-v1`,
+                categories,
+                options
+            };
+        }
+    });
+}
+
 let scheduleMapString = "{\n";
-const semesters = Object.keys(finalBatches).sort();
+const semesters = Object.keys(finalBatches).sort((a, b) => Number(a) - Number(b));
 semesters.forEach((sem, k) => {
     scheduleMapString += `  "${sem}": {\n`;
     const sortedBatches = Object.keys(finalBatches[sem]).sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
@@ -156,5 +255,5 @@ semesters.forEach((sem, k) => {
 });
 scheduleMapString += "}";
 
-let fileContent = `// AUTOMATICALLY GENERATED\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst facultyNames = ${JSON.stringify(dictionaries.teachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(dictionaries.teachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
+let fileContent = `// AUTOMATICALLY GENERATED\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst electivesConfig = ${JSON.stringify(electivesConfigObj, null, 2)};\nconst facultyNames = ${JSON.stringify(dictionaries.teachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(dictionaries.teachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
 fs.writeFileSync('../js/data.js', fileContent);

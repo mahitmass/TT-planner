@@ -9,9 +9,73 @@ const sortedTeacherCodes = Object.keys(allTeachers).sort((a, b) => b.length - a.
 
 const CONFIG = { sheetIndex: 0 };
 
+function getSubjectDict(semester) {
+    if (semester == 1) return dictionaries.subjectsSem1 || {};
+    if (semester == 4) return dictionaries.subjectsSem4 || {};
+    return dictionaries.subjectsSem3 || {};
+}
+
+// Known Sem 4 elective codes mapped to canonical course code & category
+const SEM4_ELECTIVE_LOOKUP = {
+    // HSS-1 (short codes used in timetable grid + full codes)
+    "HS332": { category: "hss1", code: "16B1NHS332" },
+    "16B1NHS332": { category: "hss1", code: "16B1NHS332" },
+    "HS431": { category: "hss1", code: "15B1NHS431" },
+    "15B1NHS431": { category: "hss1", code: "15B1NHS431" },
+    "HS435": { category: "hss1", code: "15B1NHS435" },
+    "15B1NHS435": { category: "hss1", code: "15B1NHS435" },
+    "23HS211": { category: "hss1", code: "23B12HS211" },
+    "23B12HS211": { category: "hss1", code: "23B12HS211" },
+    "27HS211": { category: "hss1", code: "27B12HS211" },
+    "27B12HS211": { category: "hss1", code: "27B12HS211" },
+    "HS212": { category: "hss1", code: "24B12HS212" },
+    "24B12HS212": { category: "hss1", code: "24B12HS212" },
+    "24HS213": { category: "hss1", code: "24B12HS213" },
+    "24B12HS213": { category: "hss1", code: "24B12HS213" },
+    "HS433": { category: "hss1", code: "16B1NHS433" },
+    "16B1NHS433": { category: "hss1", code: "16B1NHS433" },
+    "27HS212": { category: "hss1", code: "27B12HS212" },
+    "27B12HS212": { category: "hss1", code: "27B12HS212" },
+    "27HS213": { category: "hss1", code: "27B12HS213" },
+    "27B12HS213": { category: "hss1", code: "27B12HS213" },
+    "HS214": { category: "hss1", code: "27B12HS214" },
+    "27B12HS214": { category: "hss1", code: "27B12HS214" },
+    "HS215": { category: "hss1", code: "27B12HS215" },
+    "27B12HS215": { category: "hss1", code: "27B12HS215" },
+    "HS216": { category: "hss1", code: "27B12HS216" },
+    "27B12HS216": { category: "hss1", code: "27B12HS216" },
+
+    // DE-1 (all Sem 4 branches; CSE lab codes map to their parent DE-1 lecture code)
+    "12BT311": { category: "de1", code: "21B12BT311" },
+    "21B12BT311": { category: "de1", code: "21B12BT311" },
+    "12BT211": { category: "de1", code: "25B12BT211" },
+    "25B12BT211": { category: "de1", code: "25B12BT211" },
+    "25B12MA223": { category: "de1", code: "25B12MA223" },
+    "25B12MA222": { category: "de1", code: "25B12MA222" },
+    "27B12MA211": { category: "de1", code: "27B12MA211" },
+    "15B11EC313": { category: "de1", code: "15B11EC313" },
+    "17B1NEC735": { category: "de1", code: "17B1NEC735" },
+    "25B12EC211": { category: "de1", code: "25B12EC211" },
+    "20B12EC211": { category: "de1", code: "20B12EC211" },
+    "25B32EC211": { category: "de1", code: "25B32EC211" },
+    "25B32EC212": { category: "de1", code: "25B32EC212" },
+    "27B18ME211": { category: "de1", code: "27B18ME211" },
+    "27B18ME212": { category: "de1", code: "27B18ME212" },
+    "27B12CS211": { category: "de1", code: "27B12CS211" },
+    "27B16CS211": { category: "de1", code: "27B12CS211" },
+    "25B12CS211": { category: "de1", code: "25B12CS211" },
+    "25B16CS211": { category: "de1", code: "25B12CS211" },
+    "27B12CS212": { category: "de1", code: "27B12CS212" },
+    "27B16CS212": { category: "de1", code: "27B12CS212" },
+    "27B12CS213": { category: "de1", code: "27B12CS213" },
+    "27B16CS213": { category: "de1", code: "27B12CS213" },
+    "25B12CS212": { category: "de1", code: "25B12CS212" },
+    "25B16CS212": { category: "de1", code: "25B12CS212" }
+};
+
 function parseTimeHeader(text) {
     if (!text) return null;
-    let cleaned = text.toString().toUpperCase().replace(/\s+/g, '').replace(/[–—]/g, '-').replace(/\./g, ':');
+    let cleaned = text.toString().toUpperCase().replace(/\s+/g, '').replace(/[–—]/g, '-').replace(/\./g, ':').replace(/12NOON/g, '12').replace(/NOON/g, '12');
     
     // Reject if it looks like class data (contains parentheses or slashes)
     if (cleaned.includes('(') || cleaned.includes('/')) return null;
@@ -65,7 +129,7 @@ function detectDay(text) {
 
 // === BATCH EXPANSION: e.g. "A1-A4" -> ["A1","A2","A3","A4"] ===
 function expandBatches(batchString) {
-    let spaced = batchString.replace(/(\d)([A-Za-z])/g, '$1,$2');
+    let spaced = batchString.replace(/(\d)\s+([A-Za-z])/g, '$1,$2').replace(/(\d)([A-Za-z])/g, '$1,$2');
     const parts = spaced.split(/[,+]/).map(s => s.trim()).filter(s => s);
     
     // Backward propagate prefixes (e.g. ['21', 'F22'] -> ['F21', 'F22'])
@@ -99,7 +163,10 @@ function expandBatches(batchString) {
                     const startNum = parseInt(matchStart[2], 10);
                     const endNum = parseInt(matchEnd[2], 10);
                     
-                    if (startNum <= endNum && (endNum - startNum) < 20) {
+                    // Sub-batch rotation notation like "A16-2" or "A15-1" (not a range)
+                    if (!matchEnd[1] && startNum > endNum && endNum <= 9) {
+                        expanded.push(`${prefix}${startNum}__G${endNum}`);
+                    } else if (startNum <= endNum && (endNum - startNum) < 20) {
                         for (let i = startNum; i <= endNum; i++) expanded.push(`${prefix}${i}`);
                     } else expanded.push(`${prefix}${matchStart[2]}-${endPrefix}${matchEnd[2]}`);
                 } else expanded.push(part);
@@ -128,6 +195,95 @@ function expandBatches(batchString) {
     return expanded;
 }
 
+// Parse an elective cell (HSS-1 / DE-1) preserving exact batch group, rooms, and teachers
+function parseElectiveCell(rawText, semester, day, startHour, duration) {
+    if (!rawText || typeof rawText !== 'string' || semester != 4) return null;
+    const text = rawText.replace(/\r?\n/g, ' ').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+    const match = text.match(/^([^()]+)\(\s*([^)]+)\s*\)\s*[-/\s]*([^/]+?)\s*(?:\/+\s*(.*))?$/i);
+    if (!match) return null;
+
+    const rawSubject = match[2].trim().toUpperCase();
+    const elecMeta = SEM4_ELECTIVE_LOOKUP[rawSubject];
+    if (!elecMeta) return null;
+
+    let batchPart = match[1].trim().toUpperCase();
+    let type = 'LEC';
+    if (batchPart.startsWith('T')) type = 'TUT';
+    else if (batchPart.startsWith('P')) type = 'LAB';
+    else if (batchPart.startsWith('L')) type = 'LEC';
+
+    // Strip L/T/P prefix cleanly
+    let cleanBatchSpec = batchPart.replace(/^[LTP]\s*/i, '').trim();
+    // Fix stray typos seen in Sem 4 Excel: "B14:1", "B1-B6 4", "B6- B7"
+    cleanBatchSpec = cleanBatchSpec
+        .replace(/:\d+/g, '')
+        .replace(/\s+\d+$/g, '')
+        .replace(/-\s+/g, '-')
+        .replace(/\s+-/g, '-')
+        .trim();
+
+    let roomPart = match[3].replace(/^[-/\s]+/, '').replace(/[-/\s]+$/, '').trim();
+    let teacherPart = match[4] ? match[4].replace(/^[-/\s]+/, '').replace(/[-/\s]+$/, '').trim() : 'TBA';
+
+    // Handle fused room+teacher e.g. "FF7DEP"
+    if (teacherPart === 'TBA' && roomPart) {
+        for (const tCode of sortedTeacherCodes) {
+            if (roomPart.toUpperCase().endsWith(tCode) && roomPart.length > tCode.length) {
+                if (roomPart.toUpperCase().endsWith('LAB') && tCode === 'AB') continue;
+                teacherPart = tCode;
+                roomPart = roomPart.slice(0, -tCode.length).replace(/[-/\s]+$/, '').trim();
+                break;
+            }
+        }
+    }
+
+    // Normalize rooms like "CL1,2,3" -> "CL1,CL2,CL3"
+    let roomTokens = roomPart.split(',').map(s => s.trim()).filter(Boolean);
+    let lastRoomPrefix = '';
+    roomTokens = roomTokens.map(r => {
+        const m = r.match(/^([A-Za-z]+)?(.*)$/);
+        if (m && m[1]) lastRoomPrefix = m[1];
+        return ((m && m[1]) ? m[1] : lastRoomPrefix) + (m ? m[2] : r);
+    });
+
+    const teacherTokens = teacherPart === 'TBA'
+        ? ['TBA']
+        : teacherPart.split(/[,/\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+
+    // Determine whether batchSpec is letter-group pool (e.g., "ABC", "B", "A,B,C", "BCDG") or explicit batches
+    let batchLetters = null;
+    let explicitBatches = null;
+    const strippedAlpha = cleanBatchSpec.replace(/[\s,]+/g, '');
+    if (/^[A-Z]+$/.test(strippedAlpha)) {
+        batchLetters = [...new Set(strippedAlpha.split(''))];
+    } else {
+        // Normalize ranges like "B1-3" or "B1-B4, B11-B12, B14, B6-B7, B9 C1-C3, D1 A1,A4"
+        const spaced = cleanBatchSpec
+            .replace(/(\d)\s+([A-Za-z])/g, '$1,$2')
+            .replace(/(\d)([A-Za-z])/g, '$1,$2');
+        const expanded = expandBatches(spaced);
+        explicitBatches = expanded
+            .map(b => b.replace(/__G\d+$/, '').trim().toUpperCase())
+            .filter(b => /^[A-Z]\d{1,2}$/.test(b));
+    }
+
+    return {
+        semester: semester,
+        category: elecMeta.category,
+        code: elecMeta.code,
+        rawSubject: rawSubject,
+        type: type,
+        day: day,
+        start: startHour,
+        duration: duration,
+        room: roomTokens.join(',') || 'TBA',
+        teacher: teacherTokens.join(',') || 'TBA',
+        batchSpec: cleanBatchSpec,
+        batchLetters: batchLetters,
+        explicitBatches: explicitBatches
+    };
+}
+
 // === PARSE A SINGLE CELL's TEXT ===
 function parseCellString(rawText, semester) {
     if (!rawText || typeof rawText !== 'string') return [];
@@ -143,7 +299,7 @@ function parseCellString(rawText, semester) {
 
     // Skip cells that are clearly headers/junk (day names, time slots, "LEGEND", etc.)
     const upperText = text.toUpperCase();
-    if (/^(MON|TUE|WED|THU|FRI|SAT|SUN|LEGEND|BACKLOG|PROBABILITY AND|NOTE)/i.test(upperText)) return [];
+    if (/^(MON|TUE|WED|THU|FRI|SAT|SUN|LEGEND|BACKLOG|PROBABILITY AND|NOTE|MINOR)/i.test(upperText)) return [];
     if (/^\d{1,2}-\d{1,2}(AM|PM)?$/i.test(text.replace(/\s/g, ''))) return []; // skip time-only cells
     
     // Lookahead Regex: Splits when two classes share the same cell
@@ -156,14 +312,14 @@ function parseCellString(rawText, semester) {
     entries.forEach(entry => {
         // Match: BATCHES(SUBJECT)-ROOM/TEACHER
         // We use \/ as the separator between room and teacher to avoid splitting by comma prematurely
-        const match = entry.match(/^([^()]+)\s*\(\s*([^)]+)\s*\)\s*[-/]?\s*([^/]+?(?:\/[^/]+?\([^)]+\))*)(?:\s*\/\s*(.*))?$/i);     
+        const match = entry.match(/^([^()]+)\s*\(\s*([^)]+)\s*\)\s*[-/\s]*([^/]+?(?:\/[^/]+?\([^)]+\))*)(?:\s*\/+\s*(.*))?$/i);     
         
         if (!match) return;
 
         let batchPart = match[1].replace(/-+$/, '').trim();
         let subjectPart = match[2].trim();
-        let roomPart = match[3].replace(/^-+/, '').trim();
-        let teacherPart = match[4] ? match[4].trim() : "TBA";
+        let roomPart = match[3].replace(/^[-/\s]+/, '').replace(/[-/\s]+$/, '').trim();
+        let teacherPart = match[4] ? match[4].replace(/^[-/\s]+/, '').replace(/[-/\s]+$/, '').trim() : "TBA";
         
         // Dictionary-assisted splitting if no explicit slash was found and teacher is TBA
         if (teacherPart === "TBA") {
@@ -209,7 +365,7 @@ function parseCellString(rawText, semester) {
         let type = 'LEC';
         let cleanBatches = batchPart.toUpperCase();
         
-        let subjectDict = semester === 1 ? dictionaries.subjectsSem1 : dictionaries.subjectsSem3;
+        let subjectDict = getSubjectDict(semester);
         let subjectTitle = subjectDict && subjectDict[subjectPart] ? subjectDict[subjectPart].toUpperCase() : "";
         
         if (cleanBatches.startsWith('T')) type = 'TUT';
@@ -267,19 +423,28 @@ function parseCellString(rawText, semester) {
         }
         
         rawBatchesList.forEach((b, index) => {
-            let finalBatch = b.trim().toUpperCase();
+            let subBatch = null;
+            let rawB = b.trim().toUpperCase();
+            const subMatch = rawB.match(/^([A-Z]\d{1,2})__G(\d+)$/);
+            if (subMatch) {
+                rawB = subMatch[1];
+                subBatch = subMatch[2];
+            }
+            let finalBatch = rawB;
             
             // VALIDATION: batch must match pattern like A1, B12, C3, D1, G1, etc.
             // Must start with a letter and end with 1-2 digits, total length 2-3
             if (!/^[A-Z]\d{1,2}$/.test(finalBatch)) return;
             
-            results.push({
+            const item = {
                 rawBatch: finalBatch,
                 type: type,
                 subject: subjectPart,
                 room: chunkedRooms[index] || roomPart,
                 teacher: chunkedTeachers[index] || teacherPart
-            });
+            };
+            if (subBatch) item.subBatch = subBatch;
+            results.push(item);
         });
     });
 
@@ -341,8 +506,10 @@ function parseSingleFile(filePath, semester, series) {
     const merges = sheet['!merges'] || [];
 
     const results = [];
+    const electiveResults = [];
     let currentDay = null;
     let colToStartHour = {};
+    let prevRowBlank = false;
 
     for (let R = 0; R <= range.e.r; ++R) {
         // 1. Check if this row is a time header row
@@ -370,11 +537,16 @@ function parseSingleFile(filePath, semester, series) {
                 }
             }
             console.log(`   ⏰ Time header found at row ${R}, columns mapped: ${JSON.stringify(colToStartHour)}`);
+            prevRowBlank = false;
             continue; // Skip processing this row as data
         }
 
-        // 2. Stop if we reach LEGEND, and check for day changes
+        // 2. Stop if we reach LEGEND or Short Name legend header, and check for day changes
         const col0Cell = sheet[XLSX.utils.encode_cell({ r: R, c: 0 })];
+        const col1Cell = sheet[XLSX.utils.encode_cell({ r: R, c: 1 })];
+        if (col1Cell && col1Cell.v && col1Cell.v.toString().trim().toUpperCase() === 'SHORT NAME') {
+            break;
+        }
         if (col0Cell && col0Cell.v) {
             const text = col0Cell.v.toString().toUpperCase();
             if (text.includes('LEGEND')) break;
@@ -384,7 +556,26 @@ function parseSingleFile(filePath, semester, series) {
             if (dayVal !== null) {
                 currentDay = dayVal;
             }
+        } else if (prevRowBlank && Object.keys(colToStartHour).length > 0) {
+            // Handle Excel sheets where a merged day label starts 1 row below a blank separator
+            const nextCol0 = sheet[XLSX.utils.encode_cell({ r: R + 1, c: 0 })];
+            if (nextCol0 && nextCol0.v) {
+                const nextDay = detectDay(nextCol0.v.toString());
+                if (nextDay !== null && nextDay !== currentDay) {
+                    currentDay = nextDay;
+                }
+            }
         }
+
+        let rowHasContent = false;
+        for (let C = 0; C <= range.e.c; ++C) {
+            const c = sheet[XLSX.utils.encode_cell({ r: R, c: C })];
+            if (c && c.v !== undefined && c.v.toString().trim() !== '') {
+                rowHasContent = true;
+                break;
+            }
+        }
+        prevRowBlank = !rowHasContent;
 
 
 
@@ -412,6 +603,17 @@ function parseSingleFile(filePath, semester, series) {
                 }
                 
                 let cellString = cell.v.toString();
+                if (/minor/i.test(cellString)) continue; // Minor degrees handled separately from core/DE-1/HSS-1
+
+                // Route Sem 4 DE-1 / HSS-1 electives into separate elective collection
+                if (semester == 4) {
+                    const elecEntry = parseElectiveCell(cellString, semester, currentDay, startHour, duration);
+                    if (elecEntry) {
+                        electiveResults.push({ ...elecEntry, series });
+                        continue;
+                    }
+                }
+
                 let parsedDataList = parseCellString(cellString, semester);
 
                 // --- Incomplete Split Cell Fix ---
@@ -445,7 +647,7 @@ function parseSingleFile(filePath, semester, series) {
                         finalDuration = 3;
                     }
 
-                    results.push({
+                    const out = {
                         day: currentDay,
                         start: startHour,
                         duration: finalDuration,
@@ -455,12 +657,14 @@ function parseSingleFile(filePath, semester, series) {
                         room: parsedData.room,
                         teacher: parsedData.teacher,
                         series: series
-                    });
+                    };
+                    if (parsedData.subBatch) out.subBatch = parsedData.subBatch;
+                    results.push(out);
                 });
             }
         }
     }
-    return results;
+    return { core: results, electives: electiveResults };
 }
 
 // === MAIN ===
@@ -486,6 +690,7 @@ function main() {
 
     findFiles(rawDataDir);
     let combinedSchedule = [];
+    let combinedElectives = [];
 
     if (filesToParse.length === 0) {
         console.log("❌ ERROR: No timetable files found in raw_data!");
@@ -509,11 +714,17 @@ function main() {
                 series = "128";
             }
 
-            let fileData = parseSingleFile(filePath, semester, series);
-            if (fileData && fileData.length > 0) {
+            let parsed = parseSingleFile(filePath, semester, series);
+            let fileData = parsed.core || [];
+            let fileElectives = parsed.electives || [];
+            if (fileData.length > 0) {
                 fileData.forEach(entry => entry.semester = semester);
                 combinedSchedule = combinedSchedule.concat(fileData);
-                console.log(`   ✅ Extracted ${fileData.length} entries from ${path.basename(filePath)}`);
+                console.log(`   ✅ Extracted ${fileData.length} core entries from ${path.basename(filePath)}`);
+            }
+            if (fileElectives.length > 0) {
+                combinedElectives = combinedElectives.concat(fileElectives);
+                console.log(`   🎯 Extracted ${fileElectives.length} elective slot entries from ${path.basename(filePath)}`);
             }
         } catch (err) {
             console.error(`   ❌ ERROR parsing file ${filePath}:`, err.message);
@@ -523,13 +734,16 @@ function main() {
     // --- DEDUPLICATOR ---
     const uniqueClasses = new Map();
     combinedSchedule.forEach(entry => {
-        const uniqueKey = `${entry.batch}-${entry.day}-${entry.start}-${entry.subject}-${entry.room}`;
+        const uniqueKey = `${entry.semester}-${entry.batch}-${entry.day}-${entry.start}-${entry.subject}-${entry.room}-${entry.type}-${entry.subBatch || ''}`;
         if (!uniqueClasses.has(uniqueKey)) {
             uniqueClasses.set(uniqueKey, entry);
         }
     });
 
     const finalCleanSchedule = Array.from(uniqueClasses.values());
+
+    // Always write parsed_electives.json so generate_data.js stays deterministic
+    fs.writeFileSync(path.join(__dirname, 'parsed_electives.json'), JSON.stringify(combinedElectives, null, 2));
 
     if (finalCleanSchedule.length > 0) {
         fs.writeFileSync(path.join(__dirname, 'parsed_output.json'), JSON.stringify(finalCleanSchedule, null, 2));
@@ -591,7 +805,7 @@ function parseCellStringTokens(rawText, semester, knownBatches = [], defaultType
 
     const teacherCodes = Object.keys({ ...(dictionaries.teachers62 || {}), ...(dictionaries.teachers128 || {}) });
     const roomCodes = Object.keys(staticData.classroomLocations || {});
-    const subjectsList = (semester == 1) ? Object.keys(dictionaries.subjectsSem1 || {}) : Object.keys(dictionaries.subjectsSem3 || {});
+    const subjectsList = Object.keys(getSubjectDict(semester));
 
     // Attempt to identify each token
     tokens.forEach(token => {
@@ -636,7 +850,7 @@ function parseCellStringTokens(rawText, semester, knownBatches = [], defaultType
     let room = foundRooms.length > 0 ? foundRooms.join(',') : "TBA";
     let teacher = foundTeachers.length > 0 ? foundTeachers.join(',') : "TBA";
     
-    let subjectDict = semester === 1 ? dictionaries.subjectsSem1 : dictionaries.subjectsSem3;
+    let subjectDict = getSubjectDict(semester);
     let subjectTitle = subjectDict && subjectDict[subject] ? subjectDict[subject].toUpperCase() : "";
 
     let type = defaultType || 'LEC';

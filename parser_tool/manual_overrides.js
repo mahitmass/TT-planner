@@ -50,23 +50,14 @@ module.exports = {
     }
     */
     
+    
     {
-        semester: 3,
-        batch: "A5",
-        day: 2,
-        start: 9,
-        changes: {
-            start: 10,
-            code: "F4"
-        }
-    },
-    {
-        semester: 3,
-        batch: "A6",
+        semester: 4,
+        batch: "G1",
         day: 5,
-        start: 9,
+        start: 15,
         changes: {
-            teacher: "GK /SPT",
+            teacher: "PSI"
         }
     }
     
