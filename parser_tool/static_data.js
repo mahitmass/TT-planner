@@ -19,7 +19,7 @@ module.exports = {
 
         "LT4": "ABB-II, Ground Floor", "LT5": "ABB-II, Ground Floor",
 
-        "JBSPL": "ABB-II, Ground Floor",
+        "JBSPL": "ABB-II, Ground Floor", "BPL": "ABB-II, Ground Floor",
 
         // ABB-I First Floor
         "FF1": "ABB-I, 1st Floor", "FF2": "ABB-I , 1st Floor", "FF3": "ABB-I , 1st Floor", "FF4": "ABB-I, 1st Floor",
@@ -55,6 +55,7 @@ module.exports = {
         "CS5": "ABB-II, 2nd Floor", "CS6": "ABB-II, 2nd Floor", "CS7": "ABB-II, 2nd Floor", "CS8": "ABB-II, 2nd Floor",
         "CS13": "ABB-II, 2nd Floor", "CS14": "ABB-II, 2nd Floor", "CS15": "ABB-II, 2nd Floor", "CS16": "ABB-II, 2nd Floor",
         "LL1": "ABB-II, 2nd Floor",
+        "MDESLAB": "ABB-II, 2nd Floor", "RBL": "ABB-II, 2nd Floor", "RBL1": "ABB-II, 2nd Floor",
 
         // ABB-II Third Floor
         "BEL1": "ABB-II, 3rd Floor", "BEL2": "ABB-II, 3rd Floor", "ADE": "ABB-II, 3rd Floor",
@@ -66,7 +67,7 @@ module.exports = {
         "CL304": "ABB-III, 3rd Floor", "CL306": "ABB-III, 3rd Floor", "CL317": "ABB-III, 3rd Floor", "CL324": "ABB-III, 3rd Floor",
 
         "CR401": "ABB-III, 4th Floor", "CR425": "ABB-III, 4th Floor", "TR424": "ABB-III, 4th Floor",
-        "MCL-421": "ABB-III, 4th Floor", "5G Lab": "ABB-III, 4th Floor", "FAB": "ABB-III, 4th Floor",
+        "MCL-421": "ABB-III, 4th Floor", "MCL421": "ABB-III, 4th Floor", "5G Lab": "ABB-III, 4th Floor", "FAB": "ABB-III, 4th Floor", "FABLAB": "ABB-III, 4th Floor",
         "VDA": "ABB-III, 4th/5th Floor",
 
         "CR501": "ABB-III, 5th Floor", "CR526": "ABB-III, 5th Floor",
@@ -88,6 +89,10 @@ module.exports = {
         "CL4": "ABB-III, Underground-2",
         "CL03": "ABB-III, Underground-2",
         "CL04": "ABB-III, Underground-2",
+        "CL05": "ABB-III, Underground", "CL06": "ABB-III, Underground", "CL07": "ABB-III, Underground",
+        "CL08": "ABB-III, Underground", "CL09": "ABB-III, Underground", "CL10": "ABB-III, Underground",
+        "CL11": "ABB-III, Underground", "CL12": "ABB-III, Underground", "CL13": "ABB-III, Underground",
+        "CL14": "ABB-III, Underground", "CL15": "ABB-III, Underground",
         "CL23": "ABB-I, 2nd Floor",
         "CL22": "ABB-I, 2nd Floor",
         "CL16": "ABB-III , Underground-1",
