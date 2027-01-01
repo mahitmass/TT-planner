@@ -757,9 +757,10 @@ body[data-theme="light"] .day-header {
   height: 100%;
   /* Fills vertical space */
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 0;
-  padding-bottom: 60px;
+  padding-bottom: 48px;
   /* Keeps space for your footer */
   background-color: var(--bg-color);
 }
@@ -924,16 +925,18 @@ body[data-theme="light"] .day-header {
 .weekly-table th {
   width: 11%;
   /* Roughly 100% / 9 */
-  min-width: 60px;
+  min-width: 76px;
 }
 
 .weekly-table td {
   height: auto !important;
   /* Allows rows to expand */
   vertical-align: middle;
-  padding: 3px !important;
+  padding: 4px 3px !important;
   white-space: normal;
   word-wrap: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
   overflow: hidden;
   text-overflow: ellipsis;
   border-right: 1px solid var(--border-color);
@@ -2623,16 +2626,18 @@ body.custom-mode .class-card:hover {
    ELECTIVE PICKER MODAL (SWIPEABLE ROWS)
 ========================================= */
 #elective-modal {
-  z-index: 9500;
-  padding: 14px;
+  z-index: 10050;
+  padding: 12px;
 }
 
 .elective-modal-content {
   width: 100%;
   max-width: 520px;
-  max-height: 90dvh;
-  overflow-y: auto;
-  padding: 20px 18px 18px;
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 14px 14px;
   background: var(--header-bg);
   border: 1px solid var(--border-color);
   backdrop-filter: blur(18px);
@@ -2640,50 +2645,62 @@ body.custom-mode .class-card:hover {
   overscroll-behavior: contain;
 }
 
+.elective-modal-content .modal-title {
+  font-size: 1.2rem;
+  margin-bottom: 2px;
+}
+
 .elective-modal-subtitle {
-  font-size: 0.85rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
-  margin: 4px 0 14px;
-  line-height: 1.35;
+  margin: 2px 0 10px;
+  line-height: 1.25;
 }
 
 .elective-batch-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
+  flex: 0 0 auto;
 }
 
 .elective-batch-label {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   color: var(--text-muted);
 }
 
 .elective-batch-select {
-  min-width: 110px;
+  min-width: 96px;
   flex: 0 0 auto;
   font-weight: 700;
   text-align: center;
+  padding: 5px 22px 5px 10px;
 }
 
 .elective-rows-container {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 11px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
 }
 
 .elective-row-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .elective-row-header {
@@ -2694,25 +2711,25 @@ body.custom-mode .class-card:hover {
 }
 
 .elective-row-title {
-  font-size: 0.78rem;
+  font-size: 0.73rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.9px;
   color: var(--accent-color);
 }
 
 .elective-swipe-hint {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--text-muted);
   font-weight: 600;
 }
 
 .elective-carousel {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 2px 10px;
+  padding: 2px 2px 6px;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
@@ -2722,7 +2739,7 @@ body.custom-mode .class-card:hover {
 }
 
 .elective-carousel::-webkit-scrollbar {
-  height: 5px;
+  height: 4px;
 }
 
 .elective-carousel::-webkit-scrollbar-track {
@@ -2735,15 +2752,15 @@ body.custom-mode .class-card:hover {
 }
 
 .elective-card {
-  flex: 0 0 185px;
-  min-height: 112px;
+  flex: 0 0 162px;
+  min-height: 90px;
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 12px 10px;
-  border-radius: 14px;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 12px;
   background: var(--card-bg);
   border: 2px solid var(--border-color);
   color: var(--text-main);
@@ -2761,49 +2778,52 @@ body.custom-mode .class-card:hover {
 .elective-card.selected {
   border-color: var(--accent-color);
   background: rgba(187, 134, 252, 0.16);
-  box-shadow: 0 0 14px rgba(187, 134, 252, 0.3);
+  box-shadow: 0 0 12px rgba(187, 134, 252, 0.3);
 }
 
 [data-theme="light"] .elective-card.selected {
   background: rgba(124, 58, 237, 0.1);
-  box-shadow: 0 0 12px rgba(124, 58, 237, 0.2);
+  box-shadow: 0 0 10px rgba(124, 58, 237, 0.2);
 }
 
 .elective-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
 }
 
 .elective-code-pill {
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 700;
   font-family: monospace;
   color: var(--accent-color);
-  background: rgba(187, 134, 252, 0.12);
-  padding: 2px 7px;
-  border-radius: 8px;
+  background: rgba(187, 134, 252, 0.14);
+  padding: 2px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
 }
 
 .elective-check {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 900;
-  border: 1.5px solid var(--border-color);
+  border: 1.5px solid var(--text-muted);
   color: transparent;
   flex-shrink: 0;
+  opacity: 0.7;
 }
 
 .elective-card.selected .elective-check {
   background: var(--accent-color);
   border-color: var(--accent-color);
   color: #000;
+  opacity: 1;
 }
 
 [data-theme="light"] .elective-card.selected .elective-check {
@@ -2811,51 +2831,60 @@ body.custom-mode .class-card:hover {
 }
 
 .elective-card-title {
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.22;
   color: var(--text-main);
   overflow-wrap: break-word;
   hyphens: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .elective-card-meta {
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--text-muted);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .elective-modal-actions {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 18px;
-  padding-top: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-color);
 }
 
 .elective-save-btn {
   flex: 1;
-  padding: 11px 16px;
-  font-size: 0.9rem;
+  padding: 10px 14px;
+  font-size: 0.86rem;
 }
 
 .elective-modal-actions .edit-btn-cancel {
-  padding: 11px 14px;
-  font-size: 0.85rem;
+  padding: 10px 12px;
+  font-size: 0.82rem;
 }
 
 .elective-empty-msg {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  padding: 10px 4px;
+  padding: 8px 4px;
   opacity: 0.8;
 }
 
 @media (max-width: 480px) {
   .elective-card {
-    flex: 0 0 168px;
+    flex: 0 0 156px;
   }
 }
 

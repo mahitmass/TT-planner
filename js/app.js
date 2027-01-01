@@ -435,6 +435,113 @@ const TimetableApp = (function () {
     'CR301', 'CR325', 'CR401', 'CR425', 'CR501', 'CR526'
   ];
 
+  // Compact abbreviations used ONLY dynamically in Table View when rows overflow vertically
+  const SUBJECT_SHORT_NAMES = {
+    'Artificial Intelligence and Machine Learning': 'AI & ML',
+    'Design and Analysis of Algorithms': 'DAA',
+    'Digital Systems and Computer Organization': 'DSCO',
+    'Digital Systems & Organization': 'DSCO',
+    'Analog and Digital Communication': 'ADC',
+    'Digital Signal Processing': 'DSP',
+    'Analogue Electronics': 'Analog Elec',
+    'Telecommunication Networks': 'Telecom Net',
+    'Software Engineering': 'SE',
+    'Competitive Programming': 'CP',
+    'Environmental Studies': 'EVS',
+    'Probability and Random Processes': 'PRP',
+    'Probability & Random Processes': 'PRP',
+    'Probability & Statistics': 'P&S',
+    'Discrete Mathematics': 'Disc. Math',
+    'Database Management Systems': 'DBMS',
+    'Theory of Computation': 'TOC',
+    'Electronic Devices and Circuits': 'EDC',
+    'Digital Circuit Design': 'DCD',
+    'Microprocessors and Microcontrollers': 'MPMC',
+    'Information Theory and Applications': 'ITA',
+    'Electronic Instrumentation and Measurement Techniques': 'EIMT',
+    'Introduction to Digital Image and Video Processing': 'DIVP',
+    'Introduction to Artificial Intelligence with Python': 'AI w/ Python',
+    'Manufacturing Technologies for Robotics': 'Mfg Tech',
+    'Fundamentals of Data Analytics': 'Data Analytics',
+    'Cyber Security Fundamentals & Secure Coding': 'Cyber Sec',
+    'Python for Machine Learning and Predictive Analytics': 'Python ML',
+    'Fundamentals of Mobile Application Development': 'Mobile Dev',
+    'Fuzzy Sets, Logic and Applications': 'Fuzzy Logic',
+    'Time Series Analysis and Forecasting': 'Time Series',
+    'Introduction to Microfabrication Technology': 'Microfab',
+    'Introduction to Microfabrication': 'Microfab',
+    'Fundamentals of Embedded Systems': 'Embedded Sys',
+    'Analog Electronic Circuits': 'AEC',
+    'Discrete Signal Processing': 'Disc. DSP',
+    'Sensors and Actuators for Robotics': 'Sensors & Act',
+    'Sensors and Actuators': 'Sensors & Act',
+    'Microcontrollers and its Applications': 'Microctrl',
+    'Microcontrollers & its Applications': 'Microctrl',
+    'Applied Mathematical Computation': 'AMC',
+    'Theory and Applications of Linear Algebra': 'Linear Alg',
+    'Numerical Methods and Computations': 'NMC',
+    'Introduction to Bioinformatics': 'Bioinfo',
+    'Quantitative Methods for Social Sciences': 'QMSS',
+    'Introduction to Literature': 'Intro Lit',
+    'Financial Accounting': 'Fin. Acct',
+    'Financial Management': 'Fin. Mgmt',
+    'Introduction to Political Science': 'Pol. Sci',
+    'Economic Development and Global Issues': 'Econ Dev',
+    'Science of Happiness': 'Happiness',
+    'Sociology of Work': 'Sociology',
+    'Health and Risk Communication': 'Health Comm',
+    'Introduction to Geopolitics, Technology and Global Power': 'Geopolitics',
+    'Humans, AI and the Future of Work': 'Humans & AI',
+    'AI, Marketing and Consumer Behaviour': 'AI & Mktg',
+    'Open Economy Analysis: Theory and Policy': 'Open Econ',
+    'Python for Biologists': 'Py Bio'
+  };
+
+  function truncateWords(text, maxWords) {
+    const clean = (text || '').trim();
+    const words = clean.split(/\s+/);
+    if (words.length <= maxWords) return clean;
+    return words.slice(0, maxWords).join(' ') + '…';
+  }
+
+  function getTableShortTitle(fullTitle) {
+    const base = (fullTitle || '').includes('(') ? fullTitle.split('(')[0].trim() : (fullTitle || '').trim();
+    if (SUBJECT_SHORT_NAMES[base]) return SUBJECT_SHORT_NAMES[base];
+    const words = base.split(/\s+/);
+    if (words.length <= 2) return base;
+    return words.slice(0, 2).join(' ') + '…';
+  }
+
+  // Dynamically abbreviate rows from Saturday -> Monday ONLY when the table exceeds viewport height
+  function fitTableToViewport() {
+    const container = document.getElementById('compact-container');
+    const table = document.querySelector('.weekly-table');
+    if (!container || !table || container.classList.contains('hidden-view')) return;
+    if (state.shiftMode) return;
+
+    const subjectSpans = table.querySelectorAll('.cell-subject');
+    if (!subjectSpans || subjectSpans.length === 0) return;
+
+    // Reset to full titles first so we only shorten when actually overflowing
+    subjectSpans.forEach(sp => {
+      if (sp.dataset.fullTitle) sp.textContent = sp.dataset.fullTitle;
+    });
+
+    const footerReserve = 48; // Space for bottom footer tab
+    const availableH = container.clientHeight - footerReserve;
+    if (availableH <= 0 || table.scrollHeight <= availableH) return;
+
+    // Progressively shorten starting from Saturday (day 6) up to Monday (day 1)
+    for (let day = 6; day >= 1; day--) {
+      if (table.scrollHeight <= availableH) break;
+      const row = table.querySelector(`tbody tr[data-day="${day}"]`);
+      if (!row) continue;
+      row.querySelectorAll('.cell-subject').forEach(sp => {
+        if (sp.dataset.shortTitle) sp.textContent = sp.dataset.shortTitle;
+      });
+    }
+  }
+
   // ==================== ELECTIVES & SEMESTER HELPERS ====================
   function getAvailableSemesters() {
     if (typeof scheduleMap === 'undefined' || !scheduleMap) return [];
@@ -1405,6 +1512,9 @@ const TimetableApp = (function () {
     hintCell.textContent = "☝️ Tap any class block for details";
     hintRow.appendChild(hintCell);
     tbody.appendChild(hintRow);
+
+    // Dynamically abbreviate Saturday -> Monday only if the table overflows vertically
+    setTimeout(fitTableToViewport, 0);
   }
   function createEmptyTableCell(day, hour) {
     const cell = document.createElement('td');
@@ -1427,7 +1537,8 @@ const TimetableApp = (function () {
     cell.onclick = () => openDetailsModal(classes);
 
     const displayTitle = getSubjectFullTitle(cls.title, cls.type) || cls.title;
-    const shortTitle = displayTitle.includes('(') ? displayTitle.split('(')[0].trim() : displayTitle;
+    const fullShort = displayTitle.includes('(') ? displayTitle.split('(')[0].trim() : displayTitle;
+    const abbrevTitle = getTableShortTitle(displayTitle);
 
     let extraBatchesHtml = '';
     if (state.isRoomMode) {
@@ -1435,7 +1546,7 @@ const TimetableApp = (function () {
     }
 
     let innerHtml = `
-        <span class="cell-subject" title="${displayTitle}">${shortTitle}</span>
+        <span class="cell-subject" title="${displayTitle}" data-full-title="${fullShort.replace(/"/g, '&quot;')}" data-short-title="${abbrevTitle.replace(/"/g, '&quot;')}">${fullShort}</span>
         ${state.isRoomMode ? '' : `<span class="cell-room">${cls.code}</span>`}
         ${extraBatchesHtml}
     `;
@@ -1733,6 +1844,7 @@ const TimetableApp = (function () {
           jumpGroup.style.height = '0';
         }
       }
+      setTimeout(fitTableToViewport, 20);
     }
 
     // UPDATE HERE: Only close the filter panel if closePanel is true
@@ -2262,6 +2374,7 @@ const TimetableApp = (function () {
   function handleResize() {
     // Pass 'false' to make it instant
     jumpToDay(state.currentDayIndex, false);
+    if (state.currentView === 'table') fitTableToViewport();
   }
 
   function handleKeyboardNavigation(e) {
@@ -3241,13 +3354,16 @@ const TimetableApp = (function () {
         card.dataset.category = cat.id;
         card.dataset.code = opt.code;
         card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        const cardTitle = truncateWords(opt.title, 3);
+        const daysShort = daysLabel ? ` (${daysLabel})` : '';
+        card.title = opt.title;
         card.innerHTML = `
           <div class="elective-card-top">
             <span class="elective-code-pill">${opt.code}</span>
             <span class="elective-check">✓</span>
           </div>
-          <div class="elective-card-title">${opt.title}</div>
-          <div class="elective-card-meta">${teachers.slice(0, 2).join(', ') || 'TBA'} • ${batchSlots.length} slot${batchSlots.length === 1 ? '' : 's'}${hasLab ? ' + Lab' : ''}${daysLabel ? ' (' + daysLabel + ')' : ''}</div>
+          <div class="elective-card-title">${cardTitle}</div>
+          <div class="elective-card-meta">${teachers.slice(0, 2).join(', ') || 'TBA'} • ${batchSlots.length} slot${batchSlots.length === 1 ? '' : 's'}${hasLab ? '+Lab' : ''}${daysShort}</div>
         `;
 
         card.onclick = () => {
@@ -3560,6 +3676,9 @@ const TimetableApp = (function () {
     hintCell.textContent = 'Green = Batch + Teacher Free • Red = Only one free • Tap any cell for rooms & details';
     hintRow.appendChild(hintCell);
     tbody.appendChild(hintRow);
+
+    // Dynamically abbreviate Saturday -> Monday only if the table overflows vertically
+    setTimeout(fitTableToViewport, 0);
   }
 
   function openShiftSlotModal(slot) {
