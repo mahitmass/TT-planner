@@ -3316,3 +3316,129 @@ body.custom-mode .class-card:hover {
 body:not(.custom-mode) .class-card {
   cursor: pointer;
 }
+
+/* Edit Mode long-press SHIFT hint (auto-hides after 5s) */
+.edit-shift-hint {
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #e9d5ff;
+  background: linear-gradient(135deg, rgba(16, 18, 34, 0.85), rgba(38, 26, 68, 0.85));
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  border-radius: 999px;
+  padding: 6px 14px;
+  margin: 0 auto 12px;
+  width: fit-content;
+  max-width: 92%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+[data-theme="light"] .edit-shift-hint {
+  color: #4c1d95;
+  background: rgba(245, 243, 255, 0.96);
+  border-color: rgba(139, 92, 246, 0.4);
+}
+
+.edit-shift-hint.hiding {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+
+/* Prevent native text-selection callout when holding cards in Edit Mode */
+body.custom-mode .class-card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Edit Mode modal row: SHIFT button beside pencil button */
+.modal-edit-row-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.shift-btn.shift-btn-edit-row {
+  flex: 1;
+  width: auto;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  letter-spacing: 1.2px;
+  border-radius: 12px;
+}
+
+.modal-edit-btn.modal-edit-btn-inline {
+  position: static;
+  flex-shrink: 0;
+  width: 44px;
+  height: auto;
+  min-height: 40px;
+  background: rgba(187, 134, 252, 0.15);
+  border: 1.5px solid var(--accent-color);
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+/* Shift elective warning badge & text */
+.shift-warn-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.72);
+  color: #facc15;
+  font-size: 0.95rem;
+  line-height: 1;
+  box-shadow: 0 2px 10px rgba(250, 204, 21, 0.2);
+}
+
+[data-theme="light"] .shift-warn-badge {
+  background: rgba(254, 240, 138, 0.85);
+  border-color: #ca8a04;
+  color: #a16207;
+}
+
+.shift-warn-icon {
+  color: #facc15;
+  font-weight: 800;
+}
+
+[data-theme="light"] .shift-warn-icon {
+  color: #a16207;
+}
+
+.shift-warn-list {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+[data-theme="light"] .shift-warn-list {
+  color: #92400e;
+}
+
+.shift-warn-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef3c7;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+[data-theme="light"] .shift-warn-box {
+  background: rgba(254, 249, 195, 0.9);
+  border-color: rgba(202, 138, 4, 0.45);
+  color: #713f12;
+}

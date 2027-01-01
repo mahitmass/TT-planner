@@ -125,8 +125,8 @@ const TimetableApp = (function () {
 
   
   // ==================== SHARED BATCHES HELPER ====================
-  function findSharedBatches(targetClass) {
-    if (state.isTeacherMode || state.isRoomMode || state.isCustomMode) return [];
+  function findSharedBatches(targetClass, ignoreCustomMode = false) {
+    if (state.isTeacherMode || state.isRoomMode || (!ignoreCustomMode && state.isCustomMode)) return [];
     if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
       return targetClass.sharedBatches;
     }
@@ -888,8 +888,8 @@ const TimetableApp = (function () {
 
 
   // ==================== SHARED BATCHES HELPER ====================
-  function findSharedBatches(targetClass) {
-    if (state.isTeacherMode || state.isRoomMode || state.isCustomMode) return [];
+  function findSharedBatches(targetClass, ignoreCustomMode = false) {
+    if (state.isTeacherMode || state.isRoomMode || (!ignoreCustomMode && state.isCustomMode)) return [];
     if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
       return targetClass.sharedBatches;
     }
@@ -1055,6 +1055,7 @@ const TimetableApp = (function () {
       if (fab) fab.style.display = 'flex';
       // Load custom schedule
       state.currentSchedule = CustomSchedule.ensureClone(state.currentSemester, state.currentBatch);
+      showEditShiftHint();
     }
 
     // Wire up floating add button
@@ -1201,6 +1202,38 @@ const TimetableApp = (function () {
     }
   }
 
+  let editShiftHintActive = false;
+  let editShiftHintTimer = null;
+
+  function showEditShiftHint() {
+    editShiftHintActive = true;
+    if (editShiftHintTimer) {
+      clearTimeout(editShiftHintTimer);
+      editShiftHintTimer = null;
+    }
+    editShiftHintTimer = setTimeout(() => {
+      editShiftHintActive = false;
+      editShiftHintTimer = null;
+      document.querySelectorAll('.edit-shift-hint').forEach(el => {
+        el.classList.add('hiding');
+        setTimeout(() => el.remove(), 350);
+      });
+    }, 5000);
+  }
+
+  function isClassModifiedFromOfficial(cls, officialList) {
+    if (!Array.isArray(officialList)) return false;
+    return !officialList.some(o =>
+      o.day === cls.day &&
+      o.start === cls.start &&
+      o.duration === cls.duration &&
+      o.title === cls.title &&
+      o.type === cls.type &&
+      o.code === cls.code &&
+      o.teacher === cls.teacher
+    );
+  }
+
   function createDayView(day) {
     const dayView = document.createElement('div');
     dayView.className = 'day-view';
@@ -1220,6 +1253,13 @@ const TimetableApp = (function () {
     const dayClasses = state.currentSchedule
       .filter(s => s.day === day)
       .sort((a, b) => a.start - b.start);
+
+    if (state.isCustomMode && !state.isTeacherMode && !state.isRoomMode && editShiftHintActive && dayClasses.length > 0) {
+      const hint = document.createElement('div');
+      hint.className = 'edit-shift-hint';
+      hint.innerHTML = '<span class="shift-btn-sparkle">✦</span> Hold any class card to <strong>SHIFT</strong>';
+      dayView.appendChild(hint);
+    }
 
     if (dayClasses.length === 0) {
       dayView.appendChild(createNoClassesCard());
@@ -1311,10 +1351,70 @@ const TimetableApp = (function () {
       </div>
     `;
 
-    // In Custom Mode, tapping card (not location icon) opens inline edit;
-    // otherwise simple tap opens details modal with SHIFT button
+    // In Custom Mode, short tap opens inline edit; hold (long-press) triggers SHIFT directly.
+    // Otherwise simple tap opens details modal with SHIFT button.
     if (state.isCustomMode && clsIndex >= 0) {
+      let pressTimer = null;
+      let startX = 0;
+      let startY = 0;
+      let longPressed = false;
+
+      const cancelPress = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      };
+
+      const startPress = (clientX, clientY, target) => {
+        if (target.closest('.info-badge[onclick]') || target.closest('.info-icon')) return;
+        longPressed = false;
+        startX = clientX;
+        startY = clientY;
+        cancelPress();
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          longPressed = true;
+          if (navigator.vibrate) navigator.vibrate(25);
+          enterShiftMode(cls);
+        }, 480);
+      };
+
+      const movePress = (clientX, clientY) => {
+        if (!pressTimer) return;
+        if (Math.abs(clientX - startX) > 10 || Math.abs(clientY - startY) > 10) {
+          cancelPress();
+        }
+      };
+
+      card.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length === 1) {
+          startPress(e.touches[0].clientX, e.touches[0].clientY, e.target);
+        }
+      }, { passive: true });
+      card.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length === 1) {
+          movePress(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      card.addEventListener('touchend', cancelPress);
+      card.addEventListener('touchcancel', cancelPress);
+
+      card.addEventListener('mousedown', (e) => {
+        if (e.button === 0) startPress(e.clientX, e.clientY, e.target);
+      });
+      card.addEventListener('mousemove', (e) => movePress(e.clientX, e.clientY));
+      card.addEventListener('mouseup', cancelPress);
+      card.addEventListener('mouseleave', cancelPress);
+      card.addEventListener('contextmenu', (e) => e.preventDefault());
+
       card.addEventListener('click', (e) => {
+        if (longPressed) {
+          longPressed = false;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (e.target.closest('.info-badge[onclick]') || e.target.closest('.info-icon')) return;
         e.stopPropagation();
         openInlineEdit(card, cls, clsIndex);
@@ -1412,6 +1512,10 @@ const TimetableApp = (function () {
       return;
     }
 
+    const officialForCompare = (state.isCustomMode && !state.isTeacherMode && !state.isRoomMode)
+      ? getOfficialSchedule(state.currentSemester, state.currentBatch)
+      : null;
+
     for (let day = 1; day <= 6; day++) {
       const row = document.createElement('tr');
       row.setAttribute('data-day', day);
@@ -1433,7 +1537,7 @@ const TimetableApp = (function () {
         if (skipSlots > 0) {
           if (classesForSlot.length > 0) {
             runningClasses.push(...classesForSlot);
-            const newCell = createTableCell(runningClasses);
+            const newCell = createTableCell(runningClasses, officialForCompare);
             newCell.colSpan = runningCell.colSpan;
             newCell.setAttribute('data-start-hour', runningCell.getAttribute('data-start-hour'));
             row.replaceChild(newCell, runningCell);
@@ -1448,7 +1552,7 @@ const TimetableApp = (function () {
           const cls = classesForSlot[0];
           runningClasses = [...classesForSlot];
 
-          const cell = createTableCell(runningClasses);
+          const cell = createTableCell(runningClasses, officialForCompare);
           if (cls.duration > 1) {
             cell.colSpan = cls.duration;
             skipSlots = cls.duration - 1;
@@ -1490,9 +1594,10 @@ const TimetableApp = (function () {
     }
     return cell;
   }
-  function createTableCell(classes) {
+  function createTableCell(classes, officialList) {
     const isArray = Array.isArray(classes);
-    const cls = isArray ? classes[0] : classes;
+    const clsList = isArray ? classes : [classes];
+    const cls = clsList[0];
     const extraCount = isArray ? classes.length - 1 : 0;
 
     const cell = document.createElement('td');
@@ -1519,9 +1624,15 @@ const TimetableApp = (function () {
       innerHtml += `<div style="position: absolute; top: 2px; right: 2px; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 4px; color: #fff; font-size: 0.6rem; padding: 1px 3px; font-weight: bold;">+${extraCount}</div>`;
       cell.style.position = 'relative';
     }
-    // Show edit indicator in custom mode for all cells (single or multi)
-    if (state.isCustomMode && !state.isTeacherMode && !state.isRoomMode) {
-      innerHtml += `<div style="position: absolute; bottom: 1px; right: 2px; font-size: 0.55rem; opacity: 0.6;">✏️</div>`;
+    // Show edit indicator in custom mode ONLY when modified/moved/added vs official timetable
+    if (
+      state.isCustomMode &&
+      !state.isTeacherMode &&
+      !state.isRoomMode &&
+      officialList &&
+      clsList.some(c => isClassModifiedFromOfficial(c, officialList))
+    ) {
+      innerHtml += `<div class="cell-modified-pencil" style="position: absolute; bottom: 1px; right: 2px; font-size: 0.55rem; opacity: 0.85;">✏️</div>`;
       cell.style.position = 'relative';
     }
     cell.innerHTML = innerHtml;
@@ -2099,9 +2210,9 @@ const TimetableApp = (function () {
     if (primaryCls.batchNames && Array.isArray(primaryCls.batchNames)) {
       // Handles Teacher and Room modes
       displayBatch = primaryCls.batchNames.join(', ');
-    } else if (!state.isTeacherMode && !state.isRoomMode && !state.isCustomMode) {
-      // Handles standard Student mode to show shared batches
-      const shared = findSharedBatches(primaryCls);
+    } else if (!state.isTeacherMode && !state.isRoomMode) {
+      // Handles standard & custom Student mode to show shared batches
+      const shared = findSharedBatches(primaryCls, true);
       if (shared.length > 0) {
         displayBatch = `${state.currentBatch} + ${shared.join(' + ')}`;
       }
@@ -2170,37 +2281,52 @@ const TimetableApp = (function () {
     }
 
     if (state.isCustomMode) {
-      // Create edit buttons for EACH class in the cell
+      // Create SHIFT + Edit action row for EACH class in the cell
       const editContainer = document.createElement('div');
       editContainer.className = 'modal-edit-container';
-      editContainer.style.cssText = 'display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);';
+      editContainer.style.cssText = 'display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1);';
 
-      clsList.forEach((cls, idx) => {
+      clsList.forEach((cls) => {
         const clsIndex = state.currentSchedule.indexOf(cls);
         if (clsIndex < 0) return;
 
         const displayTitle = getSubjectFullTitle(cls.title, cls.type) || cls.title;
         const shortTitle = displayTitle.includes('(') ? displayTitle.split('(')[0].trim() : displayTitle;
 
-        const editRow = document.createElement('div');
-        editRow.style.cssText = 'display: flex; align-items: center; gap: 8px; justify-content: space-between;';
+        if (clsList.length > 1) {
+          const label = document.createElement('span');
+          label.textContent = shortTitle;
+          label.style.cssText = 'font-size: 0.74rem; color: var(--text-muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: -4px;';
+          editContainer.appendChild(label);
+        }
 
-        const label = document.createElement('span');
-        label.textContent = shortTitle;
-        label.style.cssText = 'font-size: 0.8rem; color: var(--text-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+        const editRow = document.createElement('div');
+        editRow.className = 'modal-edit-row-actions';
+
+        if (!state.isTeacherMode && !state.isRoomMode) {
+          const shiftBtn = document.createElement('button');
+          shiftBtn.type = 'button';
+          shiftBtn.className = 'shift-btn shift-btn-edit-row';
+          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+          shiftBtn.onclick = (e) => {
+            e.stopPropagation();
+            closeModal();
+            enterShiftMode(cls);
+          };
+          editRow.appendChild(shiftBtn);
+        }
 
         const editBtn = document.createElement('button');
-        editBtn.className = 'modal-edit-btn';
+        editBtn.type = 'button';
+        editBtn.className = 'modal-edit-btn modal-edit-btn-inline';
         editBtn.innerHTML = '✏️';
         editBtn.title = `Edit ${shortTitle}`;
-        editBtn.style.cssText = 'position: static; background: rgba(187,134,252,0.15); border: 1px solid var(--accent-color); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 0.9rem;';
         editBtn.onclick = (e) => {
           e.stopPropagation();
           closeModal();
           openModalEdit(cls, clsIndex);
         };
 
-        editRow.appendChild(label);
         editRow.appendChild(editBtn);
         editContainer.appendChild(editRow);
       });
@@ -2617,9 +2743,12 @@ const TimetableApp = (function () {
       if (swipeBtn) { swipeBtn.classList.add('custom-active'); swipeBtn.textContent = '✏️'; }
       if (fab && state.currentView === 'swipe') fab.style.display = 'flex';
       state.currentSchedule = CustomSchedule.ensureClone(state.currentSemester, state.currentBatch);
+      showEditShiftHint();
       showToast('✏️ Custom Mode');
     } else {
       document.body.classList.remove('custom-mode');
+      editShiftHintActive = false;
+      if (editShiftHintTimer) { clearTimeout(editShiftHintTimer); editShiftHintTimer = null; }
       if (swipeBtn) { swipeBtn.classList.remove('custom-active'); swipeBtn.textContent = '📋'; }
       if (fab) fab.style.display = 'none';
       // Restore official schedule (core + selected electives)
@@ -3453,20 +3582,24 @@ const TimetableApp = (function () {
         if (sl.day !== day || h < sl.start || h >= sl.start + sl.duration) return;
         if (sl.code) sl.code.split(',').forEach(r => occupiedRooms.add(r.trim()));
         const isSameCourse = shiftCtx.cls.electiveCode && sl.optCode === shiftCtx.cls.electiveCode && sl.day === shiftCtx.cls.day && sl.start === shiftCtx.cls.start;
+        // Students only pick 1 course per category (e.g. 1 DE-1, 1 HSS-1, 1 Minor),
+        // so another elective in the SAME category never clashes with students in this elective.
+        const isSameCategory = shiftCtx.cls.electiveCategory && sl.catId === shiftCtx.cls.electiveCategory;
         if (!teacherConflict && shiftCtx.teachers.length > 0 && !isSameCourse) {
           const sTeachers = (sl.teacher || '').split(/[\/,]+/).map(t => t.trim());
           if (sTeachers.some(t => shiftCtx.teachers.includes(t))) {
             teacherConflict = `${sl.title} (${sl.code})`;
           }
         }
-        if (!isSameCourse && (sl.batches || []).some(b => shiftCtx.batches.includes(b))) {
+        if (!isSameCourse && !isSameCategory && (sl.batches || []).some(b => shiftCtx.batches.includes(b))) {
           elecClashNames.add(`${sl.catId.toUpperCase().replace('1', '-1')} ${sl.title}`);
         }
       });
     }
 
     busyBatches.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-    const batchFree = busyBatches.length === 0;
+    const hasHardElecClash = shiftCtx.batches.length > 3 && elecClashNames.size > 0;
+    const batchFree = busyBatches.length === 0 && !hasHardElecClash;
     const teacherFree = !teacherConflict;
     const freeRooms = SHIFT_BIG_ROOMS.filter(r => !occupiedRooms.has(r));
 
@@ -3488,6 +3621,7 @@ const TimetableApp = (function () {
       status,
       batchFree,
       teacherFree,
+      hasHardElecClash,
       busyBatches,
       teacherConflict,
       elecClashCount: elecClashNames.size,
@@ -3499,7 +3633,7 @@ const TimetableApp = (function () {
   }
 
   function enterShiftMode(cls) {
-    const shared = findSharedBatches(cls);
+    const shared = findSharedBatches(cls, true);
     const batches = [state.currentBatch, ...shared]
       .filter((v, i, a) => a.indexOf(v) === i)
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
@@ -3563,6 +3697,9 @@ const TimetableApp = (function () {
 
       const timeRange = formatTimeRange(slot.start, slot.duration);
       const lunchTag = slot.isLunch ? '<span class="info-badge">LUNCH</span>' : '';
+      const warnCornerHtml = (slot.status === 'free' && slot.elecClashCount > 0)
+        ? `<span class="shift-warn-badge" title="Some students may have an elective">⚠</span>`
+        : '';
 
       let statusLabel = '';
       let detail = '';
@@ -3571,13 +3708,22 @@ const TimetableApp = (function () {
         detail = `Currently in ${shiftCtx.cls.code}`;
       } else if (slot.status === 'free') {
         statusLabel = 'Batch + Teacher Free';
-        detail = slot.elecClashCount > 0
-          ? `Core free • ${slot.elecClashCount} other elective${slot.elecClashCount === 1 ? '' : 's'} overlap`
-          : 'Zero core & elective clashes';
+        if (slot.elecClashCount > 0) {
+          const shown = slot.elecClashNames.slice(0, 2).join(', ');
+          const extra = slot.elecClashNames.length > 2 ? ` +${slot.elecClashNames.length - 2} more` : '';
+          detail = `Some students may have an elective: <span class="shift-warn-list">${shown}${extra}</span>`;
+        } else {
+          detail = 'Zero core & elective clashes';
+        }
       } else {
         if (slot.batchFree && !slot.teacherFree) {
           statusLabel = 'Only Batch Free';
           detail = `Teacher busy: ${slot.teacherConflict}`;
+        } else if (slot.busyBatches.length === 0 && slot.hasHardElecClash) {
+          statusLabel = 'Elective Clash';
+          const shown = slot.elecClashNames.slice(0, 2).join(', ');
+          const extra = slot.elecClashNames.length > 2 ? ` +${slot.elecClashNames.length - 2} more` : '';
+          detail = `Teacher free, but ${shiftCtx.batches.length} batches have overlapping electives: ${shown}${extra}`;
         } else {
           statusLabel = 'Only Teacher Free';
           detail = `Batch busy (${slot.busyBatches.length}/${shiftCtx.batches.length}): ${slot.busyBatches.slice(0, 6).join(', ')}${slot.busyBatches.length > 6 ? '...' : ''}`;
@@ -3589,6 +3735,7 @@ const TimetableApp = (function () {
         : '';
 
       card.innerHTML = `
+        ${warnCornerHtml}
         <div class="time-slot">${timeRange}</div>
         <div class="shift-status-line">
           <span class="shift-status-label">${statusLabel}</span>
@@ -3624,11 +3771,17 @@ const TimetableApp = (function () {
         cell.className = `cell-shift-${slot.status}`;
         if (slot.status === 'free') {
           cell.style.cursor = 'pointer';
-          cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.freeRooms.length} room${slot.freeRooms.length === 1 ? '' : 's'}${slot.elecClashCount ? ' • ⚠' : ''}</span>`;
+          cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.freeRooms.length} room${slot.freeRooms.length === 1 ? '' : 's'}${slot.elecClashCount ? ' • <span class="shift-warn-icon">⚠</span>' : ''}</span>`;
           cell.onclick = () => openShiftSlotModal(slot);
         } else if (slot.status === 'partial') {
           cell.style.cursor = 'pointer';
-          cell.innerHTML = `<span class="shift-cell-tag">${slot.batchFree ? 'Batch only' : 'Teacher only'}</span><span class="shift-cell-sub">${slot.batchFree ? 'T busy' : slot.busyBatches.length + ' busy'}</span>`;
+          if (slot.batchFree) {
+            cell.innerHTML = `<span class="shift-cell-tag">Batch only</span><span class="shift-cell-sub">T busy</span>`;
+          } else if (slot.busyBatches.length === 0 && slot.hasHardElecClash) {
+            cell.innerHTML = `<span class="shift-cell-tag">Elective clash</span><span class="shift-cell-sub">${slot.elecClashCount} elec</span>`;
+          } else {
+            cell.innerHTML = `<span class="shift-cell-tag">Teacher only</span><span class="shift-cell-sub">${slot.busyBatches.length} busy</span>`;
+          }
           cell.onclick = () => openShiftSlotModal(slot);
         } else if (slot.status === 'current') {
           cell.innerHTML = `<span class="shift-cell-tag">CURRENT</span>`;
@@ -3650,7 +3803,7 @@ const TimetableApp = (function () {
     const hintCell = document.createElement('td');
     hintCell.colSpan = hours.length + 1;
     hintCell.style.cssText = 'text-align:center; padding:8px; opacity:0.65; font-size:0.75rem; border:none;';
-    hintCell.textContent = 'Green = Batch+Teacher Free • Red = Only one free • — = Both busy • Tap any slot for rooms';
+    hintCell.textContent = 'Green = Batch+Teacher Free • ⚠ = Possible elective • Red = Only one free • — = Both busy • Tap any slot';
     hintRow.appendChild(hintCell);
     tbody.appendChild(hintRow);
   }
@@ -3667,7 +3820,11 @@ const TimetableApp = (function () {
       ? 'Batch + Teacher Free'
       : slot.status === 'current'
         ? 'Current Class Slot'
-        : slot.batchFree ? 'Only Batch Free (Teacher busy)' : 'Only Teacher Free (Batch busy)';
+        : slot.batchFree
+          ? 'Only Batch Free (Teacher busy)'
+          : (slot.busyBatches.length === 0 && slot.hasHardElecClash)
+            ? 'Elective Clash (Teacher Free)'
+            : 'Only Teacher Free (Batch busy)';
 
     document.getElementById('modal-subject').textContent = statusText;
     document.getElementById('modal-time').textContent = `${state.dayNames[slot.day]} • ${formatTimeRange(slot.start, slot.duration)}${slot.isLunch ? ' (Lunch)' : ''}`;
@@ -3675,13 +3832,17 @@ const TimetableApp = (function () {
     document.getElementById('modal-teacher').textContent = slot.teacherFree ? `${getTeacherDisplayName(state.shiftMode.cls.teacher)} (Free)` : `Busy: ${slot.teacherConflict}`;
     document.getElementById('modal-batch').textContent = slot.batchFree
       ? `All ${state.shiftMode.batches.length} Free`
-      : `Busy (${slot.busyBatches.length}): ${slot.busyBatches.join(', ')}`;
+      : (slot.busyBatches.length === 0 && slot.hasHardElecClash)
+        ? `Elective clash across ${state.shiftMode.batches.length} batches`
+        : `Busy (${slot.busyBatches.length}): ${slot.busyBatches.join(', ')}`;
     document.getElementById('modal-room').textContent = slot.freeRooms.length > 0 ? slot.freeRooms.join(', ') : 'None free';
 
     if (slot.elecClashCount > 0) {
       const note = document.createElement('div');
       note.className = 'modal-shift-actions';
-      note.innerHTML = `<div class="shift-detail-text">⚠️ Other electives at this slot: ${slot.elecClashNames.slice(0, 5).join(', ')}${slot.elecClashNames.length > 5 ? ` +${slot.elecClashNames.length - 5} more` : ''}</div>`;
+      const shown = slot.elecClashNames.slice(0, 6).join(', ');
+      const extra = slot.elecClashNames.length > 6 ? ` +${slot.elecClashNames.length - 6} more` : '';
+      note.innerHTML = `<div class="shift-warn-box"><span class="shift-warn-icon">⚠</span> <div><strong>Some students may have an elective:</strong> ${shown}${extra}</div></div>`;
       modalContent.appendChild(note);
     }
 
