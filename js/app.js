@@ -435,81 +435,39 @@ const TimetableApp = (function () {
     'CR301', 'CR325', 'CR401', 'CR425', 'CR501', 'CR526'
   ];
 
-  // Compact abbreviations used ONLY dynamically in Table View when rows overflow vertically
-  const SUBJECT_SHORT_NAMES = {
+  // Light, readable shortening for Table View ONLY (no cryptic acronyms like DAA/DSCO)
+  const TABLE_SHORT_OVERRIDES = {
     'Artificial Intelligence and Machine Learning': 'AI & ML',
-    'Design and Analysis of Algorithms': 'DAA',
-    'Digital Systems and Computer Organization': 'DSCO',
-    'Digital Systems & Organization': 'DSCO',
-    'Analog and Digital Communication': 'ADC',
-    'Digital Signal Processing': 'DSP',
-    'Analogue Electronics': 'Analog Elec',
-    'Telecommunication Networks': 'Telecom Net',
-    'Software Engineering': 'SE',
-    'Competitive Programming': 'CP',
     'Environmental Studies': 'EVS',
-    'Probability and Random Processes': 'PRP',
-    'Probability & Random Processes': 'PRP',
-    'Probability & Statistics': 'P&S',
-    'Discrete Mathematics': 'Disc. Math',
-    'Database Management Systems': 'DBMS',
-    'Theory of Computation': 'TOC',
-    'Electronic Devices and Circuits': 'EDC',
-    'Digital Circuit Design': 'DCD',
-    'Microprocessors and Microcontrollers': 'MPMC',
-    'Information Theory and Applications': 'ITA',
-    'Electronic Instrumentation and Measurement Techniques': 'EIMT',
-    'Introduction to Digital Image and Video Processing': 'DIVP',
-    'Introduction to Artificial Intelligence with Python': 'AI w/ Python',
-    'Manufacturing Technologies for Robotics': 'Mfg Tech',
-    'Fundamentals of Data Analytics': 'Data Analytics',
-    'Cyber Security Fundamentals & Secure Coding': 'Cyber Sec',
-    'Python for Machine Learning and Predictive Analytics': 'Python ML',
-    'Fundamentals of Mobile Application Development': 'Mobile Dev',
-    'Fuzzy Sets, Logic and Applications': 'Fuzzy Logic',
-    'Time Series Analysis and Forecasting': 'Time Series',
-    'Introduction to Microfabrication Technology': 'Microfab',
-    'Introduction to Microfabrication': 'Microfab',
-    'Fundamentals of Embedded Systems': 'Embedded Sys',
-    'Analog Electronic Circuits': 'AEC',
-    'Discrete Signal Processing': 'Disc. DSP',
-    'Sensors and Actuators for Robotics': 'Sensors & Act',
-    'Sensors and Actuators': 'Sensors & Act',
-    'Microcontrollers and its Applications': 'Microctrl',
-    'Microcontrollers & its Applications': 'Microctrl',
-    'Applied Mathematical Computation': 'AMC',
-    'Theory and Applications of Linear Algebra': 'Linear Alg',
-    'Numerical Methods and Computations': 'NMC',
-    'Introduction to Bioinformatics': 'Bioinfo',
-    'Quantitative Methods for Social Sciences': 'QMSS',
-    'Introduction to Literature': 'Intro Lit',
-    'Financial Accounting': 'Fin. Acct',
-    'Financial Management': 'Fin. Mgmt',
-    'Introduction to Political Science': 'Pol. Sci',
-    'Economic Development and Global Issues': 'Econ Dev',
-    'Science of Happiness': 'Happiness',
-    'Sociology of Work': 'Sociology',
-    'Health and Risk Communication': 'Health Comm',
-    'Introduction to Geopolitics, Technology and Global Power': 'Geopolitics',
-    'Humans, AI and the Future of Work': 'Humans & AI',
-    'AI, Marketing and Consumer Behaviour': 'AI & Mktg',
-    'Open Economy Analysis: Theory and Policy': 'Open Econ',
-    'Python for Biologists': 'Py Bio'
+    'Design and Analysis of Algorithms': 'Design & Algo',
+    'Digital Systems and Computer Organization': 'Digital Systems…',
+    'Digital Systems & Organization': 'Digital Systems…',
+    'Python for Machine Learning and Predictive Analytics': 'Python for ML…',
+    'Introduction to Artificial Intelligence with Python': 'AI with Python',
+    'AI, Marketing and Consumer Behaviour': 'AI, Marketing…',
+    'Humans, AI and the Future of Work': 'Humans & AI…'
   };
 
   function truncateWords(text, maxWords) {
     const clean = (text || '').trim();
     const words = clean.split(/\s+/);
     if (words.length <= maxWords) return clean;
-    return words.slice(0, maxWords).join(' ') + '…';
+    const trimmed = words.slice(0, maxWords).join(' ').replace(/[\s,&]+(and|of|for|to|in|the)$/i, '').replace(/[,;:\-]+$/, '');
+    return trimmed + '…';
   }
 
   function getTableShortTitle(fullTitle) {
     const base = (fullTitle || '').includes('(') ? fullTitle.split('(')[0].trim() : (fullTitle || '').trim();
-    if (SUBJECT_SHORT_NAMES[base]) return SUBJECT_SHORT_NAMES[base];
-    const words = base.split(/\s+/);
-    if (words.length <= 2) return base;
-    return words.slice(0, 2).join(' ') + '…';
+    if (TABLE_SHORT_OVERRIDES[base]) return TABLE_SHORT_OVERRIDES[base];
+
+    // Apply only well-known natural replacements
+    const readable = base
+      .replace(/\bArtificial Intelligence\b/gi, 'AI')
+      .replace(/\bMachine Learning\b/gi, 'ML')
+      .replace(/\bEnvironmental Studies\b/gi, 'EVS')
+      .replace(/\bAlgorithms\b/gi, 'Algo');
+
+    return truncateWords(readable, 3);
   }
 
   // Dynamically abbreviate rows from Saturday -> Monday ONLY when the table exceeds viewport height
@@ -655,10 +613,17 @@ const TimetableApp = (function () {
     updateElectiveReminderPill();
   }
 
+  let reminderHideTimer = null;
+
   function updateElectiveReminderPill() {
     const pill = document.getElementById('elective-reminder-pill');
     const textEl = document.getElementById('elective-reminder-text');
     if (!pill || !textEl) return;
+
+    if (reminderHideTimer) {
+      clearTimeout(reminderHideTimer);
+      reminderHideTimer = null;
+    }
 
     const batchKey = `${state.currentSemester}_${state.currentBatch}`;
     const modal = document.getElementById('elective-modal');
@@ -686,6 +651,13 @@ const TimetableApp = (function () {
 
     textEl.textContent = `${count}/${cats.length} electives chosen (${state.currentBatch}) • Tap to pick`;
     pill.classList.remove('hidden');
+
+    // Auto-hide after 12 seconds so it never sits on top of the timetable
+    reminderHideTimer = setTimeout(() => {
+      pill.classList.add('hidden');
+      state.reminderDismissedFor = batchKey;
+      reminderHideTimer = null;
+    }, 12000);
   }
 
   // ==================== CUSTOM SCHEDULE MODULE ====================

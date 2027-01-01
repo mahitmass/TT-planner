@@ -925,17 +925,17 @@ body[data-theme="light"] .day-header {
 .weekly-table th {
   width: 11%;
   /* Roughly 100% / 9 */
-  min-width: 76px;
+  min-width: 92px;
 }
 
 .weekly-table td {
   height: auto !important;
   /* Allows rows to expand */
   vertical-align: middle;
-  padding: 4px 3px !important;
+  padding: 4px 4px !important;
   white-space: normal;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
+  word-wrap: normal;
+  overflow-wrap: normal;
   word-break: normal;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1768,8 +1768,9 @@ body {
 
 /* 3. Subject Text: Compact */
 .cell-subject {
-  line-height: 1.1 !important;
-  margin-bottom: 1px !important;
+  line-height: 1.15 !important;
+  font-size: 0.78rem !important;
+  margin-bottom: 2px !important;
   display: block;
 }
 
