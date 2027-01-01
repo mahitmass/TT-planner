@@ -5,6 +5,7 @@
   <title>JIIT Planner - Interactive Timetable | Mass</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#121212">
+  <meta name="color-scheme" content="dark light">
   <meta name="description" content="Quickly view your upcoming events, lectures, tutorials, and interactive timetable for batch schedules at JIIT. JIIT Planner made by Mass~MAHIT.">
   <meta name="keywords" content="jiit planner, jiit timetable, jiit, planner, schedule, jaypee institute of information technology">
   <meta name="google-site-verification" content="KSxiEBdncONtAFiHWRWlZYRatgrIAwiYm-WZwJcFDlQ" />
@@ -98,7 +99,7 @@
       </div>
   </div>
       
-      <div class="filter-group">
+      <div class="filter-group" id="view-mode-group">
         <div class="filter-label">View Mode</div>
         <div class="filter-options">
           <button class="toggle-btn" id="btn-swipe" onclick="TimetableApp.setViewMode('swipe')" aria-pressed="true">Swipe Cards</button>
@@ -106,7 +107,7 @@
         </div>
       </div>
       
-      <div class="filter-group">
+      <div class="filter-group" id="jump-to-day-group">
         <div class="filter-label">Jump to Day</div>
         <div class="filter-options" id="day-filters">
           <button class="day-btn" data-day="1" onclick="TimetableApp.manualJumpToDay(1)" aria-label="Jump to Monday">M</button>
@@ -119,6 +120,17 @@
       </div>
 
     </div>
+  </div>
+
+  <div id="shift-mode-banner" class="shift-mode-banner hidden" role="region" aria-label="Shift finder mode">
+    <div class="shift-banner-info">
+      <div class="shift-banner-title" id="shift-banner-title">Shift Finder</div>
+      <div class="shift-banner-meta" id="shift-banner-meta">
+        <span class="shift-legend-dot free"></span> Batch+Teacher Free
+        <span class="shift-legend-dot partial"></span> Only one free
+      </div>
+    </div>
+    <button type="button" class="shift-exit-btn" id="shift-exit-btn" onclick="TimetableApp.exitShiftMode()" aria-label="Exit shift mode">✕ Exit</button>
   </div>
 
   <div id="timetable-container" class="view-container">
@@ -156,6 +168,10 @@
   <button id="camera-btn" class="floating-add-btn" style="display: none; background: var(--surface-color); font-size: 1.2rem; width: 44px; height: 44px; border: 1px solid var(--border-color); box-shadow: 0 4px 10px rgba(0,0,0,0.2);" aria-label="Screenshot Schedule" onclick="TimetableApp.takeScreenshot()">📸</button>
 
   <div id="mode-toast" class="mode-toast"></div>
+  <button type="button" id="elective-reminder-pill" class="elective-reminder-pill hidden" onclick="TimetableApp.openElectiveModal()" aria-live="polite">
+    <span id="elective-reminder-text">0/2 electives chosen • Tap Filters</span>
+    <span class="elective-reminder-close" id="elective-reminder-close" aria-label="Dismiss reminder">&times;</span>
+  </button>
   
   <button id="exit-screenshot-btn" class="exit-screenshot-btn" onclick="TimetableApp.takeScreenshot()" aria-label="Exit Screenshot Mode">✖</button>
 

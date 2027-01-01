@@ -423,8 +423,17 @@ const TimetableApp = (function () {
     isRoomMode: false,
     wheelCooldown: false,
     isCustomMode: false,
-    editingCardIndex: -1
+    editingCardIndex: -1,
+    shiftMode: null,
+    reminderDismissedFor: null
   };
+
+  const SHIFT_BIG_ROOMS = [
+    'G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9',
+    'LT1', 'LT2', 'LT3',
+    'FF1', 'FF2', 'FF3', 'FF4', 'FF5', 'FF6', 'FF7', 'FF8', 'FF9',
+    'CR301', 'CR325', 'CR401', 'CR425', 'CR501', 'CR526'
+  ];
 
   // ==================== ELECTIVES & SEMESTER HELPERS ====================
   function getAvailableSemesters() {
@@ -438,12 +447,35 @@ const TimetableApp = (function () {
     return unique.length > 0 ? unique : ['62'];
   }
 
-  function getSelectedElectives(sem) {
-    return Storage.getJSON(`selectedElectives_${sem}`, {}) || {};
+  function getSelectedElectives(sem, batch) {
+    const targetBatch = batch || state.currentBatch;
+    if (!targetBatch) return {};
+    const perBatchKey = `selectedElectives_${sem}_${targetBatch}`;
+    const saved = Storage.getJSON(perBatchKey, null);
+    if (saved !== null) return saved;
+
+    // One-time migration from legacy semester-only key to the user's saved batch only
+    const legacy = Storage.getJSON(`selectedElectives_${sem}`, null);
+    const savedBatch = Storage.get('selectedBatch', '');
+    if (legacy && targetBatch === savedBatch && typeof electivesConfig !== 'undefined' && electivesConfig?.[sem]?.options) {
+      const migrated = {};
+      Object.entries(legacy).forEach(([catId, code]) => {
+        const opts = electivesConfig[sem].options[catId] || [];
+        if (opts.some(o => o.code === code && (o.batches || []).includes(targetBatch))) {
+          migrated[catId] = code;
+        }
+      });
+      Storage.setJSON(perBatchKey, migrated);
+      return migrated;
+    }
+
+    return {};
   }
 
-  function saveSelectedElectives(sem, selections) {
-    Storage.setJSON(`selectedElectives_${sem}`, selections || {});
+  function saveSelectedElectives(sem, batch, selections) {
+    const targetBatch = batch || state.currentBatch;
+    if (!targetBatch) return;
+    Storage.setJSON(`selectedElectives_${sem}_${targetBatch}`, selections || {});
   }
 
   function getBatchElectiveCategories(sem, batch) {
@@ -458,7 +490,7 @@ const TimetableApp = (function () {
   function getElectiveSlotsForBatch(sem, batch, selections) {
     if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[sem]) return [];
     const cfg = electivesConfig[sem];
-    const picked = selections || getSelectedElectives(sem);
+    const picked = selections || getSelectedElectives(sem, batch);
     const extra = [];
 
     (cfg.categories || []).forEach(cat => {
@@ -499,20 +531,54 @@ const TimetableApp = (function () {
   function updateElectivesTriggerUI() {
     const group = document.getElementById('electives-filter-group');
     const textEl = document.getElementById('electives-trigger-text');
-    if (!group || !textEl) return;
-
     const cats = getBatchElectiveCategories(state.currentSemester, state.currentBatch);
-    if (cats.length === 0) {
-      group.classList.add('hidden');
+
+    if (group && textEl) {
+      if (cats.length === 0) {
+        group.classList.add('hidden');
+      } else {
+        group.classList.remove('hidden');
+        const picked = getSelectedElectives(state.currentSemester, state.currentBatch);
+        const count = cats.filter(cat => picked[cat.id]).length;
+        textEl.textContent = count > 0
+          ? `${count}/${cats.length} Electives Selected`
+          : 'Pick Your Electives';
+      }
+    }
+    updateElectiveReminderPill();
+  }
+
+  function updateElectiveReminderPill() {
+    const pill = document.getElementById('elective-reminder-pill');
+    const textEl = document.getElementById('elective-reminder-text');
+    if (!pill || !textEl) return;
+
+    const batchKey = `${state.currentSemester}_${state.currentBatch}`;
+    const modal = document.getElementById('elective-modal');
+    const modalOpen = modal && !modal.classList.contains('hidden-modal');
+    const cats = getBatchElectiveCategories(state.currentSemester, state.currentBatch);
+
+    if (
+      cats.length === 0 ||
+      state.isTeacherMode ||
+      state.isRoomMode ||
+      state.shiftMode ||
+      modalOpen ||
+      state.reminderDismissedFor === batchKey
+    ) {
+      pill.classList.add('hidden');
       return;
     }
 
-    group.classList.remove('hidden');
-    const picked = getSelectedElectives(state.currentSemester);
+    const picked = getSelectedElectives(state.currentSemester, state.currentBatch);
     const count = cats.filter(cat => picked[cat.id]).length;
-    textEl.textContent = count > 0
-      ? `${count}/${cats.length} Electives Selected`
-      : 'Pick Your Electives';
+    if (count >= cats.length) {
+      pill.classList.add('hidden');
+      return;
+    }
+
+    textEl.textContent = `${count}/${cats.length} electives chosen (${state.currentBatch}) • Tap to pick`;
+    pill.classList.remove('hidden');
   }
 
   // ==================== CUSTOM SCHEDULE MODULE ====================
@@ -1075,6 +1141,11 @@ const TimetableApp = (function () {
     header.textContent = state.dayNames[day];
     dayView.appendChild(header);
 
+    if (state.shiftMode) {
+      renderShiftDayCards(dayView, day);
+      return dayView;
+    }
+
     const dayClasses = state.currentSchedule
       .filter(s => s.day === day)
       .sort((a, b) => a.start - b.start);
@@ -1169,13 +1240,19 @@ const TimetableApp = (function () {
       </div>
     `;
 
-    // In Custom Mode, tapping card (not location icon) opens inline edit
+    // In Custom Mode, tapping card (not location icon) opens inline edit;
+    // otherwise simple tap opens details modal with SHIFT button
     if (state.isCustomMode && clsIndex >= 0) {
       card.addEventListener('click', (e) => {
-        // Don't intercept clicks on the location info button
         if (e.target.closest('.info-badge[onclick]') || e.target.closest('.info-icon')) return;
         e.stopPropagation();
         openInlineEdit(card, cls, clsIndex);
+      });
+    } else if (!state.isTeacherMode && !state.isRoomMode) {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.info-badge[onclick]') || e.target.closest('.info-icon')) return;
+        e.stopPropagation();
+        openDetailsModal(cls);
       });
     }
 
@@ -1258,6 +1335,11 @@ const TimetableApp = (function () {
 
     // ================= BODY (Days Mon-Sat) =================
     tbody.innerHTML = ''; // Clear previous content
+
+    if (state.shiftMode) {
+      renderShiftDesktopTable(tbody, hours);
+      return;
+    }
 
     for (let day = 1; day <= 6; day++) {
       const row = document.createElement('tr');
@@ -1560,8 +1642,15 @@ const TimetableApp = (function () {
   function selectBatch(batchName) {
     if (!batchName) return;
 
+    if (state.shiftMode) {
+      state.shiftMode = null;
+      const banner = document.getElementById('shift-mode-banner');
+      if (banner) banner.classList.add('hidden');
+    }
+
     state.currentBatch = batchName;
     Storage.set('selectedBatch', batchName);
+    state.reminderDismissedFor = null;
 
     const bSeries = (typeof batchSeries !== 'undefined' && batchSeries[state.currentSemester] && batchSeries[state.currentSemester][batchName]) ? batchSeries[state.currentSemester][batchName] : (/^[FEH]/.test(batchName) ? "128" : "62");
     const is128 = bSeries === "128";
@@ -1622,11 +1711,11 @@ const TimetableApp = (function () {
       }, 10);
 
       if (!state.isTeacherMode) {
-        const group3 = document.querySelector('.filter-group:nth-child(3)');
-        if (group3) {
-          group3.style.visibility = 'visible';
-          group3.style.opacity = '1';
-          group3.style.height = 'auto';
+        const jumpGroup = document.getElementById('jump-to-day-group');
+        if (jumpGroup) {
+          jumpGroup.style.visibility = 'visible';
+          jumpGroup.style.opacity = '1';
+          jumpGroup.style.height = 'auto';
         }
       }
     } else {
@@ -1637,11 +1726,11 @@ const TimetableApp = (function () {
       if (camBtn) camBtn.style.display = 'flex';
 
       if (!state.isTeacherMode) {
-        const group3 = document.querySelector('.filter-group:nth-child(3)');
-        if (group3) {
-          group3.style.visibility = 'hidden';
-          group3.style.opacity = '0';
-          group3.style.height = '0';
+        const jumpGroup = document.getElementById('jump-to-day-group');
+        if (jumpGroup) {
+          jumpGroup.style.visibility = 'hidden';
+          jumpGroup.style.opacity = '0';
+          jumpGroup.style.height = '0';
         }
       }
     }
@@ -1688,6 +1777,7 @@ const TimetableApp = (function () {
 
   // REPLACE 'highlightActiveClass' in app.js
   function highlightActiveClass() {
+    if (state.shiftMode) return;
     // 1. Cleanup old highlights
     document.querySelectorAll('.active-now').forEach(el => el.classList.remove('active-now'));
     document.querySelectorAll('.active-day-row').forEach(el => el.classList.remove('active-day-row'));
@@ -1952,8 +2042,56 @@ const TimetableApp = (function () {
 
     // Add edit and add buttons in Custom Mode
     const modalContent = modal.querySelector('.modal-content');
-    // Remove any old edit/add buttons
-    modalContent.querySelectorAll('.modal-edit-btn, .modal-add-btn, .modal-edit-container').forEach(el => el.remove());
+    // Remove any old edit/add/shift buttons
+    modalContent.querySelectorAll('.modal-edit-btn, .modal-add-btn, .modal-edit-container, .modal-shift-actions').forEach(el => el.remove());
+
+    // Add Gemini/Antigravity glass SHIFT button in standard student view
+    if (!state.isCustomMode && !state.isTeacherMode && !state.isRoomMode) {
+      const shiftContainer = document.createElement('div');
+      shiftContainer.className = 'modal-shift-actions';
+
+      if (clsList.length === 1) {
+        const shiftBtn = document.createElement('button');
+        shiftBtn.type = 'button';
+        shiftBtn.className = 'shift-btn';
+        shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+        shiftBtn.onclick = (e) => {
+          e.stopPropagation();
+          closeModal();
+          enterShiftMode(clsList[0]);
+        };
+        shiftContainer.appendChild(shiftBtn);
+      } else {
+        clsList.forEach(cls => {
+          const rawTitle = cls.title;
+          const displayTitle = rawTitle.includes('(') ? rawTitle : (getSubjectFullTitle(rawTitle, cls.type) || rawTitle);
+          const shortTitle = displayTitle.includes('(') ? displayTitle.split('(')[0].trim() : displayTitle;
+
+          const row = document.createElement('div');
+          row.className = 'shift-btn-row';
+
+          const lbl = document.createElement('span');
+          lbl.className = 'shift-btn-row-label';
+          lbl.textContent = shortTitle;
+
+          const shiftBtn = document.createElement('button');
+          shiftBtn.type = 'button';
+          shiftBtn.className = 'shift-btn shift-btn-compact';
+          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+          shiftBtn.onclick = (e) => {
+            e.stopPropagation();
+            closeModal();
+            enterShiftMode(cls);
+          };
+
+          row.appendChild(lbl);
+          row.appendChild(shiftBtn);
+          shiftContainer.appendChild(row);
+        });
+      }
+
+      modalContent.appendChild(shiftContainer);
+    }
 
     if (state.isCustomMode) {
       // Create edit buttons for EACH class in the cell
@@ -2127,6 +2265,10 @@ const TimetableApp = (function () {
   }
 
   function handleKeyboardNavigation(e) {
+    if (e.key === 'Escape' && state.shiftMode) {
+      exitShiftMode();
+      return;
+    }
     if (state.currentView !== 'swipe') return;
     if (e.key === 'ArrowRight') jumpToDay(state.currentDayIndex < 5 ? state.currentDayIndex + 1 : 0);
     if (e.key === 'ArrowLeft') jumpToDay(state.currentDayIndex > 0 ? state.currentDayIndex - 1 : 5);
@@ -2135,8 +2277,10 @@ const TimetableApp = (function () {
   // ==================== TEACHER MODE ====================
   // REPLACE 'toggleTeacherMode' in app.js
   function toggleTeacherMode() {
+    if (state.shiftMode) exitShiftMode();
     state.isRoomMode = false;
     state.isTeacherMode = !state.isTeacherMode;
+    updateElectiveReminderPill();
     const btn = document.getElementById('teacher-mode-btn');
     const studentControls = document.getElementById('student-controls');
     const teacherControls = document.getElementById('teacher-controls');
@@ -2163,8 +2307,8 @@ const TimetableApp = (function () {
       if (studentControls) studentControls.classList.remove('hidden');
       if (teacherControls) teacherControls.classList.add('hidden');
 
-      const viewModeButtons = document.querySelector('.filter-group:nth-child(2) .filter-options');
-      const jumpToDayButtons = document.querySelector('.filter-group:nth-child(3) .filter-options');
+      const viewModeButtons = document.querySelector('#view-mode-group .filter-options');
+      const jumpToDayButtons = document.querySelector('#jump-to-day-group .filter-options');
       if (viewModeButtons) { viewModeButtons.style.visibility = 'visible'; viewModeButtons.style.opacity = '1'; }
       if (jumpToDayButtons) { jumpToDayButtons.style.visibility = 'visible'; jumpToDayButtons.style.opacity = '1'; }
 
@@ -2192,8 +2336,8 @@ const TimetableApp = (function () {
     if (!input || !list) return;
 
     const toggleOtherGroups = (show) => {
-      const group2 = document.querySelector('.filter-group:nth-child(2)');
-      const group3 = document.querySelector('.filter-group:nth-child(3)');
+      const group2 = document.getElementById('view-mode-group');
+      const group3 = document.getElementById('jump-to-day-group');
       const displayValue = show ? 'flex' : 'none';
       if (group2) group2.style.display = displayValue;
       if (group3) group3.style.display = displayValue;
@@ -3003,6 +3147,16 @@ const TimetableApp = (function () {
     const skipBtn = document.getElementById('elective-skip-btn');
     const saveBtn = document.getElementById('elective-save-btn');
     const batchSelect = document.getElementById('elective-batch-select');
+    const reminderClose = document.getElementById('elective-reminder-close');
+
+    if (reminderClose) {
+      reminderClose.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        state.reminderDismissedFor = `${state.currentSemester}_${state.currentBatch}`;
+        updateElectiveReminderPill();
+      });
+    }
 
     const markDoneAndClose = () => {
       Storage.set(`electivesSetupDone_${state.currentSemester}`, 'true');
@@ -3020,15 +3174,7 @@ const TimetableApp = (function () {
     if (batchSelect) {
       batchSelect.addEventListener('change', (e) => {
         electiveDraftBatch = e.target.value;
-        // Drop any drafted choice not offered to the newly chosen batch
-        const cfg = electivesConfig?.[state.currentSemester];
-        if (cfg && cfg.options) {
-          Object.keys(electiveDraft).forEach(catId => {
-            const code = electiveDraft[catId];
-            const stillValid = (cfg.options[catId] || []).some(o => o.code === code && (o.batches || []).includes(electiveDraftBatch));
-            if (!stillValid) delete electiveDraft[catId];
-          });
-        }
+        electiveDraft = { ...getSelectedElectives(state.currentSemester, electiveDraftBatch) };
         renderElectiveModalRows(state.currentSemester, electiveDraftBatch);
       });
     }
@@ -3142,7 +3288,7 @@ const TimetableApp = (function () {
     if (titleEl) titleEl.textContent = `Semester ${state.currentSemester} Electives`;
 
     electiveDraftBatch = state.currentBatch;
-    electiveDraft = { ...getSelectedElectives(state.currentSemester) };
+    electiveDraft = { ...getSelectedElectives(state.currentSemester, electiveDraftBatch) };
 
     const batchSelect = document.getElementById('elective-batch-select');
     if (batchSelect && scheduleMap && scheduleMap[state.currentSemester]) {
@@ -3157,6 +3303,7 @@ const TimetableApp = (function () {
     renderElectiveModalRows(state.currentSemester, electiveDraftBatch);
     modal.classList.remove('hidden-modal');
     modal.setAttribute('aria-hidden', 'false');
+    updateElectiveReminderPill();
   }
 
   function closeElectiveModal() {
@@ -3164,15 +3311,294 @@ const TimetableApp = (function () {
     if (!modal) return;
     modal.classList.add('hidden-modal');
     modal.setAttribute('aria-hidden', 'true');
+    updateElectiveReminderPill();
   }
 
   function saveElectiveSelection() {
-    saveSelectedElectives(state.currentSemester, electiveDraft);
+    const targetBatch = electiveDraftBatch || state.currentBatch;
+    saveSelectedElectives(state.currentSemester, targetBatch, electiveDraft);
     Storage.set(`electivesSetupDone_${state.currentSemester}`, 'true');
     closeElectiveModal();
-    selectBatch(electiveDraftBatch || state.currentBatch);
+    selectBatch(targetBatch);
     const count = Object.values(electiveDraft).filter(Boolean).length;
-    showToast(count > 0 ? `✅ Saved ${count} elective${count === 1 ? '' : 's'}` : '📋 Showing core subjects');
+    showToast(count > 0 ? `✅ Saved ${count} elective${count === 1 ? '' : 's'} for ${targetBatch}` : `📋 Showing core subjects for ${targetBatch}`);
+  }
+
+  // ==================== SHIFT FINDER MODE ====================
+  function getAllElectiveSlots(sem) {
+    const out = [];
+    if (typeof electivesConfig === 'undefined' || !electivesConfig || !electivesConfig[sem]) return out;
+    Object.entries(electivesConfig[sem].options || {}).forEach(([catId, opts]) => {
+      opts.forEach(opt => {
+        (opt.slots || []).forEach(sl => {
+          out.push({ ...sl, catId, optCode: opt.code });
+        });
+      });
+    });
+    return out;
+  }
+
+  function evaluateShiftSlot(shiftCtx, day, startHour) {
+    const dur = shiftCtx.cls.duration || 1;
+    const sem = state.currentSemester;
+    const semData = (typeof scheduleMap !== 'undefined' && scheduleMap && scheduleMap[sem]) || {};
+    const allElecSlots = getAllElectiveSlots(sem);
+    const isCurrent = day === shiftCtx.cls.day && startHour === shiftCtx.cls.start;
+
+    const busyBatches = [];
+    const elecClashNames = new Set();
+    const occupiedRooms = new Set();
+    let teacherConflict = null;
+
+    for (let h = startHour; h < startHour + dur; h++) {
+      // Check core schedule across ALL batches for teacher & room occupancy, and target batches for batch clashes
+      Object.entries(semData).forEach(([bName, classes]) => {
+        classes.forEach(c => {
+          if (c.day !== day || h < c.start || h >= c.start + c.duration) return;
+          if (c.code) c.code.split(',').forEach(r => occupiedRooms.add(r.trim()));
+          if (shiftCtx.batches.includes(bName) && !busyBatches.includes(bName)) {
+            busyBatches.push(bName);
+          }
+          if (!teacherConflict && shiftCtx.teachers.length > 0) {
+            const cTeachers = (c.teacher || '').split(/[\/,]+/).map(t => t.trim());
+            if (cTeachers.some(t => shiftCtx.teachers.includes(t))) {
+              teacherConflict = `${c.title} (${c.code})`;
+            }
+          }
+        });
+      });
+
+      // Check elective schedule for teacher & room occupancy, plus other-elective overlaps
+      allElecSlots.forEach(sl => {
+        if (sl.day !== day || h < sl.start || h >= sl.start + sl.duration) return;
+        if (sl.code) sl.code.split(',').forEach(r => occupiedRooms.add(r.trim()));
+        const isSameCourse = shiftCtx.cls.electiveCode && sl.optCode === shiftCtx.cls.electiveCode && sl.day === shiftCtx.cls.day && sl.start === shiftCtx.cls.start;
+        if (!teacherConflict && shiftCtx.teachers.length > 0 && !isSameCourse) {
+          const sTeachers = (sl.teacher || '').split(/[\/,]+/).map(t => t.trim());
+          if (sTeachers.some(t => shiftCtx.teachers.includes(t))) {
+            teacherConflict = `${sl.title} (${sl.code})`;
+          }
+        }
+        if (!isSameCourse && (sl.batches || []).some(b => shiftCtx.batches.includes(b))) {
+          elecClashNames.add(`${sl.catId.toUpperCase().replace('1', '-1')} ${sl.title}`);
+        }
+      });
+    }
+
+    busyBatches.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const batchFree = busyBatches.length === 0;
+    const teacherFree = !teacherConflict;
+    const freeRooms = SHIFT_BIG_ROOMS.filter(r => !occupiedRooms.has(r));
+
+    let status = 'busy';
+    if (isCurrent) status = 'current';
+    else if (batchFree && teacherFree) status = 'free';
+    else if (batchFree || teacherFree) status = 'partial';
+
+    return {
+      day,
+      start: startHour,
+      duration: dur,
+      status,
+      batchFree,
+      teacherFree,
+      busyBatches,
+      teacherConflict,
+      elecClashCount: elecClashNames.size,
+      elecClashNames: [...elecClashNames],
+      freeRooms,
+      isLunch: startHour <= 13 && 13 < startHour + dur && state.currentSemester != 1
+    };
+  }
+
+  function enterShiftMode(cls) {
+    const shared = findSharedBatches(cls);
+    const batches = [state.currentBatch, ...shared]
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const teachers = (cls.teacher || '').split(/[\/,]+/).map(t => t.trim()).filter(t => t && t !== 'TBA');
+
+    state.shiftMode = { cls, batches, teachers };
+
+    const banner = document.getElementById('shift-mode-banner');
+    const titleEl = document.getElementById('shift-banner-title');
+    if (banner) banner.classList.remove('hidden');
+    if (titleEl) {
+      const displayTitle = getSubjectFullTitle(cls.title, cls.type) || cls.title;
+      titleEl.textContent = `✦ Shift: ${displayTitle} (${batches.length} batch${batches.length === 1 ? '' : 'es'} • ${getTeacherDisplayName(cls.teacher)})`;
+    }
+
+    updateElectiveReminderPill();
+    renderMobileView();
+    renderDesktopView();
+    setTimeout(() => jumpToDay(state.currentDayIndex, false), 20);
+  }
+
+  function exitShiftMode() {
+    if (!state.shiftMode) return;
+    state.shiftMode = null;
+    const banner = document.getElementById('shift-mode-banner');
+    if (banner) banner.classList.add('hidden');
+    updateElectiveReminderPill();
+    renderMobileView();
+    renderDesktopView();
+    setTimeout(() => {
+      highlightActiveClass();
+      jumpToDay(state.currentDayIndex, false);
+    }, 20);
+  }
+
+  function renderShiftDayCards(dayView, day) {
+    const shiftCtx = state.shiftMode;
+    const dur = shiftCtx.cls.duration || 1;
+    const maxStart = 17 - dur;
+    const slots = [];
+    for (let h = 9; h <= maxStart; h++) {
+      slots.push(evaluateShiftSlot(shiftCtx, day, h));
+    }
+
+    const visible = slots.filter(s => s.status !== 'busy');
+    // Put Batch+Teacher Free first, then Current, then Partial (dimmed red)
+    const order = { free: 0, current: 1, partial: 2 };
+    visible.sort((a, b) => (order[a.status] - order[b.status]) || (a.start - b.start));
+
+    if (visible.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'break-card';
+      empty.innerHTML = `<div class="break-header">No shift slots on ${state.dayNames[day]}</div>`;
+      dayView.appendChild(empty);
+      return;
+    }
+
+    visible.forEach(slot => {
+      const card = document.createElement('div');
+      card.className = `shift-card shift-card-${slot.status}`;
+
+      const timeRange = formatTimeRange(slot.start, slot.duration);
+      const lunchTag = slot.isLunch ? '<span class="info-badge">LUNCH</span>' : '';
+
+      let statusLabel = '';
+      let detail = '';
+      if (slot.status === 'current') {
+        statusLabel = 'Current Slot';
+        detail = `Currently in ${shiftCtx.cls.code}`;
+      } else if (slot.status === 'free') {
+        statusLabel = 'Batch + Teacher Free';
+        detail = slot.elecClashCount > 0
+          ? `Core free • ${slot.elecClashCount} other elective${slot.elecClashCount === 1 ? '' : 's'} overlap`
+          : 'Zero core & elective clashes';
+      } else {
+        if (slot.batchFree && !slot.teacherFree) {
+          statusLabel = 'Only Batch Free';
+          detail = `Teacher busy: ${slot.teacherConflict}`;
+        } else {
+          statusLabel = 'Only Teacher Free';
+          detail = `Batch busy (${slot.busyBatches.length}/${shiftCtx.batches.length}): ${slot.busyBatches.slice(0, 6).join(', ')}${slot.busyBatches.length > 6 ? '...' : ''}`;
+        }
+      }
+
+      const roomsHtml = slot.status === 'free'
+        ? `<div class="shift-rooms-line">🏛 ${slot.freeRooms.length > 0 ? slot.freeRooms.slice(0, 10).join(', ') + (slot.freeRooms.length > 10 ? ` +${slot.freeRooms.length - 10} more` : '') : 'No free rooms listed'}</div>`
+        : '';
+
+      card.innerHTML = `
+        <div class="time-slot">${timeRange}</div>
+        <div class="shift-status-line">
+          <span class="shift-status-label">${statusLabel}</span>
+          ${lunchTag}
+        </div>
+        <div class="shift-detail-text">${detail}</div>
+        ${roomsHtml}
+      `;
+      card.onclick = () => openShiftSlotModal(slot);
+      dayView.appendChild(card);
+    });
+  }
+
+  function renderShiftDesktopTable(tbody, hours) {
+    const shiftCtx = state.shiftMode;
+    for (let day = 1; day <= 6; day++) {
+      const row = document.createElement('tr');
+      row.setAttribute('data-day', day);
+
+      const dayLabel = document.createElement('td');
+      dayLabel.textContent = state.dayNames[day].substring(0, 3);
+      dayLabel.className = 'day-col-header';
+      row.appendChild(dayLabel);
+
+      hours.forEach(hour => {
+        const cell = document.createElement('td');
+        if (hour + (shiftCtx.cls.duration || 1) > 17) {
+          cell.className = 'cell-shift-busy';
+          row.appendChild(cell);
+          return;
+        }
+        const slot = evaluateShiftSlot(shiftCtx, day, hour);
+        cell.className = `cell-shift-${slot.status}`;
+        if (slot.status === 'free') {
+          cell.style.cursor = 'pointer';
+          cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.isLunch ? 'LUNCH • ' : ''}${slot.freeRooms.length} rm${slot.elecClashCount ? ' • ⚠' : ''}</span>`;
+          cell.onclick = () => openShiftSlotModal(slot);
+        } else if (slot.status === 'partial') {
+          cell.style.cursor = 'pointer';
+          cell.innerHTML = `<span class="shift-cell-tag">${slot.batchFree ? 'Batch only' : 'Teacher only'}</span><span class="shift-cell-sub">${slot.batchFree ? 'T busy' : slot.busyBatches.length + ' busy'}</span>`;
+          cell.onclick = () => openShiftSlotModal(slot);
+        } else if (slot.status === 'current') {
+          cell.innerHTML = `<span class="shift-cell-tag">CURRENT</span>`;
+        } else {
+          cell.innerHTML = `<span class="shift-cell-sub">—</span>`;
+        }
+        row.appendChild(cell);
+      });
+      tbody.appendChild(row);
+    }
+
+    const hintRow = document.createElement('tr');
+    const hintCell = document.createElement('td');
+    hintCell.colSpan = hours.length + 1;
+    hintCell.style.cssText = 'text-align:center; padding:8px; opacity:0.65; font-size:0.75rem; border:none;';
+    hintCell.textContent = 'Green = Batch + Teacher Free • Red = Only one free • Tap any cell for rooms & details';
+    hintRow.appendChild(hintCell);
+    tbody.appendChild(hintRow);
+  }
+
+  function openShiftSlotModal(slot) {
+    const modal = document.getElementById('details-modal');
+    if (!modal || !state.shiftMode) return;
+
+    resetModalFields();
+    const modalContent = modal.querySelector('.modal-content');
+    modalContent.querySelectorAll('.modal-edit-btn, .modal-add-btn, .modal-edit-container, .modal-shift-actions').forEach(el => el.remove());
+
+    const statusText = slot.status === 'free'
+      ? 'Batch + Teacher Free'
+      : slot.status === 'current'
+        ? 'Current Class Slot'
+        : slot.batchFree ? 'Only Batch Free (Teacher busy)' : 'Only Teacher Free (Batch busy)';
+
+    document.getElementById('modal-subject').textContent = statusText;
+    document.getElementById('modal-time').textContent = `${state.dayNames[slot.day]} • ${formatTimeRange(slot.start, slot.duration)}${slot.isLunch ? ' (Lunch)' : ''}`;
+    document.getElementById('modal-type').textContent = slot.status === 'free' ? 'Available' : 'Conflict';
+    document.getElementById('modal-teacher').textContent = slot.teacherFree ? `${getTeacherDisplayName(state.shiftMode.cls.teacher)} (Free)` : `Busy: ${slot.teacherConflict}`;
+    document.getElementById('modal-batch').textContent = slot.batchFree
+      ? `All ${state.shiftMode.batches.length} Free`
+      : `Busy (${slot.busyBatches.length}): ${slot.busyBatches.join(', ')}`;
+    document.getElementById('modal-room').textContent = slot.freeRooms.length > 0 ? slot.freeRooms.join(', ') : 'None free';
+
+    if (slot.elecClashCount > 0) {
+      const note = document.createElement('div');
+      note.className = 'modal-shift-actions';
+      note.innerHTML = `<div class="shift-detail-text">⚠️ Other electives at this slot: ${slot.elecClashNames.slice(0, 5).join(', ')}${slot.elecClashNames.length > 5 ? ` +${slot.elecClashNames.length - 5} more` : ''}</div>`;
+      modalContent.appendChild(note);
+    }
+
+    modal.classList.remove('hidden-modal');
+    modal.setAttribute('aria-hidden', 'false');
+    const closeBtn = document.getElementById('modal-close-btn');
+    closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
   }
 
   // Public API
@@ -3190,7 +3616,8 @@ const TimetableApp = (function () {
     toggleCustomMode,
     takeScreenshot,
     openElectiveModal,
-    closeElectiveModal
+    closeElectiveModal,
+    exitShiftMode
   };
 })();
 

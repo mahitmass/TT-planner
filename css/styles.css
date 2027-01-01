@@ -2858,3 +2858,431 @@ body.custom-mode .class-card:hover {
     flex: 0 0 168px;
   }
 }
+
+/* =========================================
+   BOTTOM ELECTIVE REMINDER PILL
+========================================= */
+.elective-reminder-pill {
+  position: fixed;
+  bottom: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px 9px 16px;
+  border-radius: 999px;
+  background: rgba(20, 20, 30, 0.92);
+  border: 1px solid rgba(187, 134, 252, 0.55);
+  color: #f4f4ff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(187, 134, 252, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  animation: reminderSlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="light"] .elective-reminder-pill {
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e293b;
+  border-color: rgba(124, 58, 237, 0.5);
+  box-shadow: 0 8px 24px rgba(124, 58, 237, 0.16);
+}
+
+.elective-reminder-pill.hidden {
+  display: none !important;
+}
+
+.elective-reminder-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+[data-theme="light"] .elective-reminder-close {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+@keyframes reminderSlideUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(14px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* =========================================
+   GEMINI / ANTIGRAVITY GLASS SHIFT BUTTON
+========================================= */
+.modal-shift-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.shift-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shift-btn-row-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.shift-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(16, 18, 34, 0.88), rgba(28, 22, 52, 0.88)) padding-box,
+    linear-gradient(120deg, #60a5fa, #a78bfa, #22d3ee, #818cf8) border-box;
+  border: 1.5px solid transparent;
+  color: #f5f3ff;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 8px 26px rgba(15, 23, 42, 0.55),
+    0 0 18px rgba(129, 140, 248, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.2s ease, box-shadow 0.25s ease;
+  animation: shiftWizardFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.shift-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    rgba(196, 181, 253, 0.42) 50%,
+    rgba(255, 255, 255, 0.06) 65%,
+    transparent 100%
+  );
+  transform: skewX(-22deg);
+  animation: shiftShine 2.6s ease-in-out 0.25s infinite;
+  pointer-events: none;
+}
+
+.shift-btn:hover {
+  transform: translateY(-1px) scale(1.015);
+  box-shadow:
+    0 12px 30px rgba(15, 23, 42, 0.65),
+    0 0 26px rgba(96, 165, 250, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.shift-btn:active {
+  transform: scale(0.985);
+}
+
+.shift-btn-compact {
+  width: auto;
+  flex-shrink: 0;
+  padding: 7px 14px;
+  font-size: 0.72rem;
+  letter-spacing: 1.1px;
+  border-radius: 10px;
+}
+
+.shift-btn-sparkle {
+  font-size: 0.95rem;
+  background: linear-gradient(135deg, #60a5fa, #c084fc, #22d3ee);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+@keyframes shiftWizardFade {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.93);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes shiftShine {
+  0% { left: -120%; }
+  45%, 100% { left: 165%; }
+}
+
+/* =========================================
+   SHIFT FINDER BANNER & VIEWS
+========================================= */
+.shift-mode-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, rgba(16, 18, 34, 0.96), rgba(30, 22, 54, 0.96));
+  border-bottom: 1px solid rgba(139, 92, 246, 0.45);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  z-index: 85;
+}
+
+.shift-mode-banner.hidden {
+  display: none !important;
+}
+
+.shift-banner-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.shift-banner-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #f5f3ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shift-banner-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.shift-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 2px;
+  vertical-align: middle;
+}
+
+.shift-legend-dot.free {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.75);
+}
+
+.shift-legend-dot.partial {
+  background: #f87171;
+  opacity: 0.75;
+}
+
+.shift-exit-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.shift-exit-btn:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+/* Shift Cards (Swipe View) */
+.shift-card {
+  position: relative;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: slideUp 0.25s ease-out backwards;
+}
+
+.shift-card-free {
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.42), rgba(17, 24, 39, 0.85));
+  border: 1.5px solid rgba(52, 211, 153, 0.75);
+  border-left: 5px solid #34d399;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.16);
+}
+
+[data-theme="light"] .shift-card-free {
+  background: linear-gradient(135deg, rgba(209, 250, 229, 0.9), rgba(236, 253, 245, 0.95));
+  border-color: #10b981;
+}
+
+.shift-card-partial {
+  background: rgba(127, 29, 29, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-left: 4px solid rgba(248, 113, 113, 0.65);
+  opacity: 0.62;
+}
+
+[data-theme="light"] .shift-card-partial {
+  background: rgba(254, 226, 226, 0.6);
+  border-color: rgba(220, 38, 38, 0.3);
+  opacity: 0.72;
+}
+
+.shift-card-current {
+  background: rgba(99, 102, 241, 0.16);
+  border: 1.5px dashed rgba(167, 139, 250, 0.75);
+  border-left: 5px solid var(--accent-color);
+}
+
+.shift-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shift-status-label {
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.shift-card-free .shift-status-label {
+  color: #34d399;
+}
+
+[data-theme="light"] .shift-card-free .shift-status-label {
+  color: #047857;
+}
+
+.shift-card-partial .shift-status-label {
+  color: #f87171;
+}
+
+[data-theme="light"] .shift-card-partial .shift-status-label {
+  color: #b91c1c;
+}
+
+.shift-card-current .shift-status-label {
+  color: var(--accent-color);
+}
+
+.shift-detail-text {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.shift-rooms-line {
+  font-size: 0.76rem;
+  color: var(--text-main);
+  opacity: 0.92;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  margin-top: 2px;
+}
+
+[data-theme="light"] .shift-rooms-line {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Shift Cells (Table View) */
+.weekly-table td.cell-shift-free {
+  background: rgba(16, 185, 129, 0.24) !important;
+  border-left: 3px solid #34d399 !important;
+  color: #ecfdf5;
+}
+
+[data-theme="light"] .weekly-table td.cell-shift-free {
+  background: rgba(167, 243, 208, 0.7) !important;
+  color: #064e3b;
+}
+
+.weekly-table td.cell-shift-partial {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-left: 3px solid rgba(248, 113, 113, 0.65) !important;
+  opacity: 0.58;
+}
+
+.weekly-table td.cell-shift-current {
+  background: rgba(139, 92, 246, 0.22) !important;
+  border: 1.5px dashed var(--accent-color) !important;
+}
+
+.weekly-table td.cell-shift-busy {
+  opacity: 0.22;
+}
+
+.shift-cell-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: block;
+  line-height: 1.15;
+}
+
+.cell-shift-free .shift-cell-tag {
+  color: #34d399;
+}
+
+[data-theme="light"] .cell-shift-free .shift-cell-tag {
+  color: #047857;
+}
+
+.cell-shift-partial .shift-cell-tag {
+  color: #f87171;
+}
+
+.shift-cell-sub {
+  font-size: 0.62rem;
+  opacity: 0.85;
+  display: block;
+  margin-top: 2px;
+}
+
+/* Swipeable class cards afford tap clearly */
+body:not(.custom-mode) .class-card {
+  cursor: pointer;
+}
