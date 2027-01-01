@@ -79,9 +79,53 @@ window.showRoomPopup = function (event, code) {
     document.body.appendChild(popup);
   }
 
-  const location = (typeof ROOM_LOCATIONS !== 'undefined' && ROOM_LOCATIONS[code])
-    ? ROOM_LOCATIONS[code]
-    : "Location details not available";
+  const rooms = (code || '').split(',').map(r => r.trim()).filter(Boolean);
+  let location = "Location details not available";
+
+  if (typeof ROOM_LOCATIONS !== 'undefined' && rooms.length > 0) {
+    if (rooms.length === 1) {
+      location = ROOM_LOCATIONS[rooms[0]] || "Location details not available";
+    } else {
+      // Preserve first-seen order; group floors by exact building only (never merge same floor across different buildings)
+      const buildingOrder = [];
+      const buildingFloors = new Map();
+      const extras = [];
+
+      rooms.forEach(r => {
+        const raw = ROOM_LOCATIONS[r];
+        if (!raw) {
+          extras.push(`${r}: N/A`);
+          return;
+        }
+        const commaIdx = raw.indexOf(',');
+        if (commaIdx === -1) {
+          const clean = raw.trim();
+          if (!buildingFloors.has(clean)) {
+            buildingOrder.push(clean);
+            buildingFloors.set(clean, []);
+          }
+          return;
+        }
+        const building = raw.slice(0, commaIdx).trim();
+        const floor = raw.slice(commaIdx + 1).trim();
+        if (!buildingFloors.has(building)) {
+          buildingOrder.push(building);
+          buildingFloors.set(building, []);
+        }
+        const floors = buildingFloors.get(building);
+        if (floor && !floors.some(f => f.toLowerCase() === floor.toLowerCase())) {
+          floors.push(floor);
+        }
+      });
+
+      const formattedParts = buildingOrder.map(b => {
+        const floors = buildingFloors.get(b);
+        return floors.length > 0 ? `${b}, ${floors.join(', ')}` : b;
+      });
+      if (extras.length > 0) formattedParts.push(...extras);
+      if (formattedParts.length > 0) location = formattedParts.join(', ');
+    }
+  }
 
   popup.innerHTML = `<div><span style="color:var(--accent-color)">${code}:</span> ${location}</div>`;
 
