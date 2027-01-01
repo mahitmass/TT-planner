@@ -516,25 +516,7 @@ const TimetableApp = (function () {
     const targetBatch = batch || state.currentBatch;
     if (!targetBatch) return {};
     const perBatchKey = `selectedElectives_${sem}_${targetBatch}`;
-    const saved = Storage.getJSON(perBatchKey, null);
-    if (saved !== null) return saved;
-
-    // One-time migration from legacy semester-only key to the user's saved batch only
-    const legacy = Storage.getJSON(`selectedElectives_${sem}`, null);
-    const savedBatch = Storage.get('selectedBatch', '');
-    if (legacy && targetBatch === savedBatch && typeof electivesConfig !== 'undefined' && electivesConfig?.[sem]?.options) {
-      const migrated = {};
-      Object.entries(legacy).forEach(([catId, code]) => {
-        const opts = electivesConfig[sem].options[catId] || [];
-        if (opts.some(o => o.code === code && (o.batches || []).includes(targetBatch))) {
-          migrated[catId] = code;
-        }
-      });
-      Storage.setJSON(perBatchKey, migrated);
-      return migrated;
-    }
-
-    return {};
+    return Storage.getJSON(perBatchKey, {}) || {};
   }
 
   function saveSelectedElectives(sem, batch, selections) {
@@ -604,10 +586,19 @@ const TimetableApp = (function () {
       } else {
         group.classList.remove('hidden');
         const picked = getSelectedElectives(state.currentSemester, state.currentBatch);
-        const count = cats.filter(cat => picked[cat.id]).length;
-        textEl.textContent = count > 0
-          ? `${count}/${cats.length} Electives Selected`
-          : 'Pick Your Electives';
+        const requiredCats = cats.filter(cat => !cat.optional);
+        const optionalCats = cats.filter(cat => cat.optional);
+        const reqCount = requiredCats.filter(cat => picked[cat.id]).length;
+        const hasOptional = optionalCats.some(cat => picked[cat.id]);
+        if (requiredCats.length > 0) {
+          if (reqCount === 0 && !hasOptional) {
+            textEl.textContent = 'Pick Your Electives';
+          } else {
+            textEl.textContent = `${reqCount}/${requiredCats.length} Electives${hasOptional ? ' + Minor' : ' Selected'}`;
+          }
+        } else {
+          textEl.textContent = hasOptional ? 'Minor Selected' : 'Pick Minor (Optional)';
+        }
       }
     }
     updateElectiveReminderPill();
@@ -629,9 +620,10 @@ const TimetableApp = (function () {
     const modal = document.getElementById('elective-modal');
     const modalOpen = modal && !modal.classList.contains('hidden-modal');
     const cats = getBatchElectiveCategories(state.currentSemester, state.currentBatch);
+    const requiredCats = cats.filter(cat => !cat.optional);
 
     if (
-      cats.length === 0 ||
+      requiredCats.length === 0 ||
       state.isTeacherMode ||
       state.isRoomMode ||
       state.shiftMode ||
@@ -643,13 +635,13 @@ const TimetableApp = (function () {
     }
 
     const picked = getSelectedElectives(state.currentSemester, state.currentBatch);
-    const count = cats.filter(cat => picked[cat.id]).length;
-    if (count >= cats.length) {
+    const count = requiredCats.filter(cat => picked[cat.id]).length;
+    if (count >= requiredCats.length) {
       pill.classList.add('hidden');
       return;
     }
 
-    textEl.textContent = `${count}/${cats.length} electives chosen (${state.currentBatch}) • Tap to pick`;
+    textEl.textContent = `${count}/${requiredCats.length} electives chosen (${state.currentBatch}) • Tap to pick`;
     pill.classList.remove('hidden');
 
     // Auto-hide after 12 seconds so it never sits on top of the timetable
@@ -3478,8 +3470,14 @@ const TimetableApp = (function () {
     const teacherFree = !teacherConflict;
     const freeRooms = SHIFT_BIG_ROOMS.filter(r => !occupiedRooms.has(r));
 
+    const lunchHour = (state.currentSemester == 1 || state.currentSemester === '1') ? 12 : 13;
+    const isLunch = startHour <= lunchHour && lunchHour < startHour + dur;
+    const isSatOff = day === 6 && (startHour + dur) > 13;
+
     let status = 'busy';
     if (isCurrent) status = 'current';
+    else if (isLunch) status = 'lunch';
+    else if (isSatOff) status = 'off';
     else if (batchFree && teacherFree) status = 'free';
     else if (batchFree || teacherFree) status = 'partial';
 
@@ -3495,7 +3493,8 @@ const TimetableApp = (function () {
       elecClashCount: elecClashNames.size,
       elecClashNames: [...elecClashNames],
       freeRooms,
-      isLunch: startHour <= 13 && 13 < startHour + dur && state.currentSemester != 1
+      isLunch,
+      isSatOff
     };
   }
 
@@ -3545,7 +3544,7 @@ const TimetableApp = (function () {
       slots.push(evaluateShiftSlot(shiftCtx, day, h));
     }
 
-    const visible = slots.filter(s => s.status !== 'busy');
+    const visible = slots.filter(s => s.status !== 'busy' && s.status !== 'lunch' && s.status !== 'off');
     // Put Batch+Teacher Free first, then Current, then Partial (dimmed red)
     const order = { free: 0, current: 1, partial: 2 };
     visible.sort((a, b) => (order[a.status] - order[b.status]) || (a.start - b.start));
@@ -3553,7 +3552,7 @@ const TimetableApp = (function () {
     if (visible.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'break-card';
-      empty.innerHTML = `<div class="break-header">No shift slots on ${state.dayNames[day]}</div>`;
+      empty.innerHTML = `<div class="break-header">No working shift slots on ${state.dayNames[day]}</div>`;
       dayView.appendChild(empty);
       return;
     }
@@ -3625,7 +3624,7 @@ const TimetableApp = (function () {
         cell.className = `cell-shift-${slot.status}`;
         if (slot.status === 'free') {
           cell.style.cursor = 'pointer';
-          cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.isLunch ? 'LUNCH • ' : ''}${slot.freeRooms.length} rm${slot.elecClashCount ? ' • ⚠' : ''}</span>`;
+          cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.freeRooms.length} room${slot.freeRooms.length === 1 ? '' : 's'}${slot.elecClashCount ? ' • ⚠' : ''}</span>`;
           cell.onclick = () => openShiftSlotModal(slot);
         } else if (slot.status === 'partial') {
           cell.style.cursor = 'pointer';
@@ -3633,6 +3632,12 @@ const TimetableApp = (function () {
           cell.onclick = () => openShiftSlotModal(slot);
         } else if (slot.status === 'current') {
           cell.innerHTML = `<span class="shift-cell-tag">CURRENT</span>`;
+        } else if (slot.status === 'lunch') {
+          cell.className = 'cell-break';
+          cell.innerHTML = `<span class="shift-cell-sub">LUNCH</span>`;
+        } else if (slot.status === 'off') {
+          cell.className = 'cell-shift-busy';
+          cell.innerHTML = `<span class="shift-cell-sub">OFF</span>`;
         } else {
           cell.innerHTML = `<span class="shift-cell-sub">—</span>`;
         }
@@ -3645,12 +3650,9 @@ const TimetableApp = (function () {
     const hintCell = document.createElement('td');
     hintCell.colSpan = hours.length + 1;
     hintCell.style.cssText = 'text-align:center; padding:8px; opacity:0.65; font-size:0.75rem; border:none;';
-    hintCell.textContent = 'Green = Batch + Teacher Free • Red = Only one free • Tap any cell for rooms & details';
+    hintCell.textContent = 'Green = Batch+Teacher Free • Red = Only one free • — = Both busy • Tap any slot for rooms';
     hintRow.appendChild(hintCell);
     tbody.appendChild(hintRow);
-
-    // Dynamically abbreviate Saturday -> Monday only if the table overflows vertically
-    setTimeout(fitTableToViewport, 0);
   }
 
   function openShiftSlotModal(slot) {

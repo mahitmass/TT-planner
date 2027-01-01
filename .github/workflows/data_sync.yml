@@ -46,7 +46,7 @@ jobs:
 
           # Copy updated files if a new upstream commit exists
           for campus in "62" "128"; do
-            for sem in "1" "3"; do
+            for sem in "2" "4" "6"; do
               src_dir="senior_repo/raw/time_tables/B.Tech $campus (btech-$campus)/$sem"
               dest_file="raw_data/$sem-$campus.xlsx"
               
@@ -90,14 +90,3 @@ jobs:
           body: "A new timetable excel file was detected. The bot has fetched it and automatically regenerated data.js."
           branch: "sync-timetable-data"
           base: "main"
-
-      # --- Instantly merge the PR ---
-      - name: Auto Merge PR
-        if: steps.cpr.outputs.pull-request-number != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh pr merge ${{ steps.cpr.outputs.pull-request-number }} \
-            --repo ${{ github.repository }} \
-            --merge \
-            --delete-branch

@@ -1,6 +1,26 @@
 [
   {
     "semester": 4,
+    "category": "minor",
+    "code": "24B11CS242",
+    "rawSubject": "24B11CS242",
+    "type": "LEC",
+    "day": 1,
+    "start": 13,
+    "duration": 1,
+    "room": "FF5",
+    "teacher": "PAG",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
     "category": "de1",
     "code": "25B12MA222",
     "rawSubject": "25B12MA222",
@@ -48,6 +68,26 @@
       "B9",
       "B10"
     ],
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B11CS243",
+    "rawSubject": "24B11CS243",
+    "type": "LEC",
+    "day": 1,
+    "start": 13,
+    "duration": 1,
+    "room": "FF6",
+    "teacher": "DPA",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
     "series": "62"
   },
   {
@@ -635,6 +675,26 @@
   },
   {
     "semester": 4,
+    "category": "minor",
+    "code": "24B11CS242",
+    "rawSubject": "24B11CS242",
+    "type": "LEC",
+    "day": 2,
+    "start": 13,
+    "duration": 1,
+    "room": "G4",
+    "teacher": "PAG",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
     "category": "hss1",
     "code": "27B12HS216",
     "rawSubject": "HS216",
@@ -649,6 +709,28 @@
       "A",
       "B",
       "C"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B12PH211",
+    "rawSubject": "24B12PH211",
+    "type": "LEC",
+    "day": 2,
+    "start": 13,
+    "duration": 1,
+    "room": "FF6",
+    "teacher": "AAM",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
     ],
     "explicitBatches": null,
     "series": "62"
@@ -1307,6 +1389,70 @@
   },
   {
     "semester": 4,
+    "category": "minor",
+    "code": "24B11CS243",
+    "rawSubject": "24B15CS245",
+    "type": "LAB",
+    "day": 3,
+    "start": 13,
+    "duration": 1,
+    "room": "CL05",
+    "teacher": "DPA,PRK",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B12PH211",
+    "rawSubject": "24B12PH211",
+    "type": "LEC",
+    "day": 3,
+    "start": 13,
+    "duration": 1,
+    "room": "FF6",
+    "teacher": "AAM",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "25B11BT212",
+    "rawSubject": "17BT212",
+    "type": "LEC",
+    "day": 3,
+    "start": 13,
+    "duration": 1,
+    "room": "G4",
+    "teacher": "SAJ",
+    "batchSpec": "MINOR-62",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
     "category": "hss1",
     "code": "16B1NHS332",
     "rawSubject": "HS332",
@@ -1788,6 +1934,26 @@
   },
   {
     "semester": 4,
+    "category": "minor",
+    "code": "24B11CS242",
+    "rawSubject": "24B15CS244",
+    "type": "LAB",
+    "day": 3,
+    "start": 11,
+    "duration": 2,
+    "room": "CL19",
+    "teacher": "PAG,PRK",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
     "category": "hss1",
     "code": "15B1NHS431",
     "rawSubject": "HS431",
@@ -1812,6 +1978,48 @@
       "B14",
       "A17"
     ],
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B11CS243",
+    "rawSubject": "24B15CS245",
+    "type": "LAB",
+    "day": 4,
+    "start": 13,
+    "duration": 1,
+    "room": "CL21",
+    "teacher": "DPA,PRK",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B12PH211",
+    "rawSubject": "24B12PH211",
+    "type": "LEC",
+    "day": 4,
+    "start": 13,
+    "duration": 1,
+    "room": "FF6",
+    "teacher": "AAM",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
+    ],
+    "explicitBatches": null,
     "series": "62"
   },
   {
@@ -2050,6 +2258,70 @@
   },
   {
     "semester": 4,
+    "category": "minor",
+    "code": "25B11BT212",
+    "rawSubject": "17BT212",
+    "type": "LEC",
+    "day": 4,
+    "start": 12,
+    "duration": 1,
+    "room": "FF9",
+    "teacher": "SAJ",
+    "batchSpec": "MINOR-62",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "25B11BT212",
+    "rawSubject": "17BT212",
+    "type": "LAB",
+    "day": 4,
+    "start": 13,
+    "duration": 1,
+    "room": "BIOINFO",
+    "teacher": "SAJ",
+    "batchSpec": "MINOR-62",
+    "batchLetters": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "G"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "24B11CS243",
+    "rawSubject": "24B11CS243",
+    "type": "LEC",
+    "day": 5,
+    "start": 13,
+    "duration": 1,
+    "room": "TBA",
+    "teacher": "DPA",
+    "batchSpec": "MINOR",
+    "batchLetters": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explicitBatches": null,
+    "series": "62"
+  },
+  {
+    "semester": 4,
     "category": "de1",
     "code": "25B12CS211",
     "rawSubject": "25B12CS211",
@@ -2257,6 +2529,26 @@
     "batchLetters": null,
     "explicitBatches": [
       "D2"
+    ],
+    "series": "62"
+  },
+  {
+    "semester": 4,
+    "category": "minor",
+    "code": "25B11BT212",
+    "rawSubject": "11BT211",
+    "type": "LAB",
+    "day": 5,
+    "start": 13,
+    "duration": 2,
+    "room": "BIOINFO",
+    "teacher": "VIP",
+    "batchSpec": "MINORC1-C3",
+    "batchLetters": null,
+    "explicitBatches": [
+      "C1",
+      "C2",
+      "C3"
     ],
     "series": "62"
   },

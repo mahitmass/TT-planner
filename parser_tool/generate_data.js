@@ -157,7 +157,8 @@ if (fs.existsSync('parsed_electives.json')) {
 
         const categoryMeta = {
             de1: { id: 'de1', label: 'DE-1 (Dept. Elective)' },
-            hss1: { id: 'hss1', label: 'HSS-1 (HSS Elective)' }
+            hss1: { id: 'hss1', label: 'HSS-1 (HSS Elective)' },
+            minor: { id: 'minor', label: 'Minor Degree (Optional)', optional: true }
         };
         const catOptions = {};
 
@@ -205,7 +206,7 @@ if (fs.existsSync('parsed_electives.json')) {
 
         const categories = [];
         const options = {};
-        ['de1', 'hss1'].forEach(catId => {
+        ['de1', 'hss1', 'minor'].forEach(catId => {
             if (catOptions[catId] && catOptions[catId].size > 0) {
                 categories.push(categoryMeta[catId]);
                 options[catId] = Array.from(catOptions[catId].values())

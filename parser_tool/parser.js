@@ -70,7 +70,16 @@ const SEM4_ELECTIVE_LOOKUP = {
     "27B12CS213": { category: "de1", code: "27B12CS213" },
     "27B16CS213": { category: "de1", code: "27B12CS213" },
     "25B12CS212": { category: "de1", code: "25B12CS212" },
-    "25B16CS212": { category: "de1", code: "25B12CS212" }
+    "25B16CS212": { category: "de1", code: "25B12CS212" },
+
+    // Sem 4 Minor Degrees (optional 3rd row)
+    "24B11CS242": { category: "minor", code: "24B11CS242", eligibleLetters: ["A", "C", "D"] }, // AI & ML Minor
+    "24B15CS244": { category: "minor", code: "24B11CS242", eligibleLetters: ["A", "C", "D"] },
+    "24B11CS243": { category: "minor", code: "24B11CS243", eligibleLetters: ["A", "C", "D"] }, // DA Minor
+    "24B15CS245": { category: "minor", code: "24B11CS243", eligibleLetters: ["A", "C", "D"] },
+    "24B12PH211": { category: "minor", code: "24B12PH211", eligibleLetters: ["A", "B", "C", "D", "G"] }, // Quantum Tech Minor
+    "17BT212": { category: "minor", code: "25B11BT212", eligibleLetters: ["A", "B", "C", "D", "G"] }, // Bioinformatics Minor
+    "11BT211": { category: "minor", code: "25B11BT212", eligibleLetters: ["A", "B", "C", "D", "G"] }
 };
 
 function parseTimeHeader(text) {
@@ -249,6 +258,61 @@ function parseElectiveCell(rawText, semester, day, startHour, duration) {
     const teacherTokens = teacherPart === 'TBA'
         ? ['TBA']
         : teacherPart.split(/[,/\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+
+    if (elecMeta.category === 'minor') {
+        // Minor cells can have formats like:
+        // "Lminor(24B11CS242)-FF5/PAG", "Lminor(24B12PH211) /AAM/FF6",
+        // "Lminor(24B11CS243)-/DPA", "PMinorC1-C3(11BT211)---BIOINFO/VIP"
+        const minorRoomRe = /^(CL|CR|TR|TS|G|F|FF|PL|MCL|BIOINFO|LAB)\d*/i;
+        if (roomPart === '' && teacherPart && teacherPart !== 'TBA') {
+            roomPart = 'TBA';
+        } else if (roomPart && teacherPart === 'TBA' && !minorRoomRe.test(roomPart)) {
+            // Handle missing room where leading "-/" was stripped, e.g. "Lminor(24B11CS243)-/DPA"
+            teacherPart = roomPart;
+            roomPart = 'TBA';
+        } else if (roomPart && teacherPart && teacherPart !== 'TBA') {
+            // Fix swapped teacher/room e.g. "Lminor(24B12PH211) /AAM/FF6"
+            if (!minorRoomRe.test(roomPart) && minorRoomRe.test(teacherPart)) {
+                const tmp = roomPart;
+                roomPart = teacherPart;
+                teacherPart = tmp;
+            }
+        }
+        if (roomPart === '') roomPart = 'TBA';
+
+        // Recompute tokens after possible swap
+        roomTokens = roomPart.split(',').map(s => s.trim()).filter(Boolean);
+        const mTeacherTokens = teacherPart === 'TBA'
+            ? ['TBA']
+            : teacherPart.split(/[,/\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+
+        // Determine eligible batches for minor
+        const explicitMatch = cleanBatchSpec.match(/([A-Z]\d{1,2}(?:-[A-Z]?\d{1,2})?)/);
+        let mBatchLetters = elecMeta.eligibleLetters || null;
+        let mExplicitBatches = null;
+        if (explicitMatch) {
+            mBatchLetters = null;
+            mExplicitBatches = expandBatches(explicitMatch[1])
+                .map(b => b.replace(/__G\d+$/, '').trim().toUpperCase())
+                .filter(b => /^[A-Z]\d{1,2}$/.test(b));
+        }
+
+        return {
+            semester: semester,
+            category: 'minor',
+            code: elecMeta.code,
+            rawSubject: rawSubject,
+            type: type,
+            day: day,
+            start: startHour,
+            duration: duration,
+            room: roomTokens.join(',') || 'TBA',
+            teacher: mTeacherTokens.join(',') || 'TBA',
+            batchSpec: cleanBatchSpec,
+            batchLetters: mBatchLetters,
+            explicitBatches: mExplicitBatches
+        };
+    }
 
     // Determine whether batchSpec is letter-group pool (e.g., "ABC", "B", "A,B,C", "BCDG") or explicit batches
     let batchLetters = null;
@@ -603,9 +667,8 @@ function parseSingleFile(filePath, semester, series) {
                 }
                 
                 let cellString = cell.v.toString();
-                if (/minor/i.test(cellString)) continue; // Minor degrees handled separately from core/DE-1/HSS-1
 
-                // Route Sem 4 DE-1 / HSS-1 electives into separate elective collection
+                // Route Sem 4 DE-1 / HSS-1 / Minor electives into separate elective collection
                 if (semester == 4) {
                     const elecEntry = parseElectiveCell(cellString, semester, currentDay, startHour, duration);
                     if (elecEntry) {
@@ -613,6 +676,7 @@ function parseSingleFile(filePath, semester, series) {
                         continue;
                     }
                 }
+                if (/minor/i.test(cellString)) continue; // Ignore any unrecognized minor note
 
                 let parsedDataList = parseCellString(cellString, semester);
 
