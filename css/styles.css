@@ -3442,3 +3442,45 @@ body.custom-mode .class-card {
   border-color: rgba(202, 138, 4, 0.45);
   color: #713f12;
 }
+
+/* Dim light-yellow styling for free slots with possible elective overlap (<=3 batches) */
+.shift-card.shift-card-warn {
+  background: linear-gradient(135deg, rgba(113, 63, 18, 0.22), rgba(24, 24, 27, 0.88));
+  border: 1.5px solid rgba(250, 204, 21, 0.38);
+  border-left: 5px solid rgba(250, 204, 21, 0.68);
+  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.08);
+}
+
+.shift-card.shift-card-warn .shift-status-label {
+  color: rgba(253, 224, 71, 0.88);
+}
+
+[data-theme="light"] .shift-card.shift-card-warn {
+  background: linear-gradient(135deg, rgba(254, 249, 195, 0.65), rgba(254, 252, 232, 0.85));
+  border-color: rgba(202, 138, 4, 0.35);
+  border-left-color: rgba(202, 138, 4, 0.7);
+}
+
+[data-theme="light"] .shift-card.shift-card-warn .shift-status-label {
+  color: #a16207;
+}
+
+.weekly-table td.cell-shift-free.cell-shift-warn {
+  background: rgba(250, 204, 21, 0.11) !important;
+  border-left: 3px solid rgba(250, 204, 21, 0.55) !important;
+  color: #fef9c3;
+}
+
+.weekly-table td.cell-shift-free.cell-shift-warn .shift-cell-tag {
+  color: rgba(253, 224, 71, 0.86);
+}
+
+[data-theme="light"] .weekly-table td.cell-shift-free.cell-shift-warn {
+  background: rgba(254, 240, 138, 0.42) !important;
+  border-left-color: rgba(202, 138, 4, 0.65) !important;
+  color: #713f12;
+}
+
+[data-theme="light"] .weekly-table td.cell-shift-free.cell-shift-warn .shift-cell-tag {
+  color: #a16207;
+}

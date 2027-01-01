@@ -3693,7 +3693,8 @@ const TimetableApp = (function () {
 
     visible.forEach(slot => {
       const card = document.createElement('div');
-      card.className = `shift-card shift-card-${slot.status}`;
+      const isWarnFree = slot.status === 'free' && slot.elecClashCount > 0;
+      card.className = `shift-card shift-card-${slot.status}${isWarnFree ? ' shift-card-warn' : ''}`;
 
       const timeRange = formatTimeRange(slot.start, slot.duration);
       const lunchTag = slot.isLunch ? '<span class="info-badge">LUNCH</span>' : '';
@@ -3768,7 +3769,8 @@ const TimetableApp = (function () {
           return;
         }
         const slot = evaluateShiftSlot(shiftCtx, day, hour);
-        cell.className = `cell-shift-${slot.status}`;
+        const isWarnFree = slot.status === 'free' && slot.elecClashCount > 0;
+        cell.className = `cell-shift-${slot.status}${isWarnFree ? ' cell-shift-warn' : ''}`;
         if (slot.status === 'free') {
           cell.style.cursor = 'pointer';
           cell.innerHTML = `<span class="shift-cell-tag">Batch+Teacher</span><span class="shift-cell-sub">${slot.freeRooms.length} room${slot.freeRooms.length === 1 ? '' : 's'}${slot.elecClashCount ? ' • <span class="shift-warn-icon">⚠</span>' : ''}</span>`;

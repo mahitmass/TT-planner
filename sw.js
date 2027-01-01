@@ -1,4 +1,4 @@
-const CACHE_NAME = 'a6-planner-v46'; // Bump Version
+const CACHE_NAME = 'a6-planner-v47'; // Bump Version
 const TIMEOUT_MS = 1000; // 1 Second Timeout
 
 const ASSETS = [
