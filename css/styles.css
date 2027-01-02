@@ -3064,13 +3064,13 @@ body.custom-mode .class-card:hover {
 }
 
 .shift-btn-tm {
-  font-size: 0.52em;
-  font-weight: 700;
-  letter-spacing: 0;
-  margin-left: 1px;
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  margin-left: 2px;
   vertical-align: super;
-  opacity: 0.78;
-  color: #c4b5fd;
+  opacity: 0.95;
+  color: #ddd6fe;
 }
 
 @keyframes shiftWizardFade {
