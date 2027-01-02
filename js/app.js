@@ -2050,6 +2050,8 @@ const TimetableApp = (function () {
       setTimeout(fitTableToViewport, 20);
     }
 
+    updateShiftBatchStripUI();
+
     // UPDATE HERE: Only close the filter panel if closePanel is true
     if (closePanel && dom.filterPanel && dom.filterPanel.classList.contains('expanded')) {
       toggleFilterPanel();
@@ -2371,7 +2373,7 @@ const TimetableApp = (function () {
         const shiftBtn = document.createElement('button');
         shiftBtn.type = 'button';
         shiftBtn.className = 'shift-btn';
-        shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+        shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT<sup class="shift-btn-tm">™</sup></span>';
         shiftBtn.onclick = (e) => {
           e.stopPropagation();
           closeModal();
@@ -2394,7 +2396,7 @@ const TimetableApp = (function () {
           const shiftBtn = document.createElement('button');
           shiftBtn.type = 'button';
           shiftBtn.className = 'shift-btn shift-btn-compact';
-          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT<sup class="shift-btn-tm">™</sup></span>';
           shiftBtn.onclick = (e) => {
             e.stopPropagation();
             closeModal();
@@ -2437,7 +2439,7 @@ const TimetableApp = (function () {
           const shiftBtn = document.createElement('button');
           shiftBtn.type = 'button';
           shiftBtn.className = 'shift-btn shift-btn-edit-row';
-          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT</span>';
+          shiftBtn.innerHTML = '<span class="shift-btn-sparkle">✦</span> <span>SHIFT<sup class="shift-btn-tm">™</sup></span>';
           shiftBtn.onclick = (e) => {
             e.stopPropagation();
             closeModal();
@@ -3766,22 +3768,117 @@ const TimetableApp = (function () {
     };
   }
 
+  function updateShiftBatchArrow() {
+    const scrollEl = document.getElementById('shift-batch-scroll');
+    const arrowEl = document.getElementById('shift-batch-arrow');
+    if (!scrollEl || !arrowEl) return;
+    const atEnd = (scrollEl.scrollLeft + scrollEl.clientWidth) >= (scrollEl.scrollWidth - 4);
+    arrowEl.classList.toggle('hidden', atEnd);
+  }
+
+  function updateShiftBannerTitle() {
+    const shiftCtx = state.shiftMode;
+    const titleEl = document.getElementById('shift-banner-title');
+    if (!shiftCtx || !titleEl) return;
+    const displayTitle = getSubjectFullTitle(shiftCtx.cls.title, shiftCtx.cls.type) || shiftCtx.cls.title;
+    const total = shiftCtx.allBatches.length;
+    const active = shiftCtx.batches.length;
+    const countLabel = active < total
+      ? `${active}/${total} batches`
+      : `${total} batch${total === 1 ? '' : 'es'}`;
+    titleEl.textContent = `✦ Shift: ${displayTitle} (${countLabel} • ${getTeacherDisplayName(shiftCtx.cls.teacher)})`;
+  }
+
+  function updateShiftBatchStripUI() {
+    const strip = document.getElementById('shift-batch-strip');
+    const scrollEl = document.getElementById('shift-batch-scroll');
+    const shiftCtx = state.shiftMode;
+    const shouldShow = !!(shiftCtx && shiftCtx.allBatches && shiftCtx.allBatches.length > 3);
+
+    document.body.classList.toggle('shift-batch-strip-active', shouldShow);
+    if (!strip || !scrollEl) return;
+
+    if (!shouldShow) {
+      strip.classList.add('hidden');
+      strip.classList.remove('table-mode');
+      return;
+    }
+
+    strip.classList.remove('hidden');
+    strip.classList.toggle('table-mode', state.currentView === 'table');
+
+    const prevScrollLeft = scrollEl.scrollLeft;
+    scrollEl.innerHTML = '';
+
+    shiftCtx.allBatches.forEach(bName => {
+      const isSelected = shiftCtx.batches.includes(bName);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `shift-batch-chip${isSelected ? '' : ' excluded'}`;
+      chip.textContent = bName;
+      chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      chip.onclick = (e) => {
+        e.stopPropagation();
+        toggleShiftBatch(bName);
+      };
+      scrollEl.appendChild(chip);
+    });
+
+    if (!scrollEl.dataset.arrowBound) {
+      scrollEl.addEventListener('scroll', updateShiftBatchArrow, { passive: true });
+      scrollEl.dataset.arrowBound = 'true';
+    }
+
+    scrollEl.scrollLeft = prevScrollLeft;
+    setTimeout(updateShiftBatchArrow, 30);
+  }
+
+  function toggleShiftBatch(batchName) {
+    const shiftCtx = state.shiftMode;
+    if (!shiftCtx) return;
+
+    const idx = shiftCtx.batches.indexOf(batchName);
+    if (idx >= 0) {
+      if (shiftCtx.batches.length <= 1) {
+        showToast('Keep at least 1 batch selected');
+        return;
+      }
+      shiftCtx.batches.splice(idx, 1);
+    } else {
+      shiftCtx.batches.push(batchName);
+      shiftCtx.batches.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    }
+
+    const tableContainer = document.getElementById('compact-container');
+    const savedTableX = tableContainer ? tableContainer.scrollLeft : 0;
+    const savedTableY = tableContainer ? tableContainer.scrollTop : 0;
+
+    updateShiftBannerTitle();
+    updateShiftBatchStripUI();
+    renderMobileView();
+    renderDesktopView();
+
+    if (tableContainer) {
+      tableContainer.scrollLeft = savedTableX;
+      tableContainer.scrollTop = savedTableY;
+    }
+    setTimeout(() => jumpToDay(state.currentDayIndex, false), 10);
+  }
+
   function enterShiftMode(cls) {
     const shared = findSharedBatches(cls, true);
-    const batches = [state.currentBatch, ...shared]
+    const allBatches = [state.currentBatch, ...shared]
       .filter((v, i, a) => a.indexOf(v) === i)
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const batches = [...allBatches];
     const teachers = (cls.teacher || '').split(/[\/,]+/).map(t => t.trim()).filter(t => t && t !== 'TBA');
 
-    state.shiftMode = { cls, batches, teachers };
+    state.shiftMode = { cls, allBatches, batches, teachers };
 
     const banner = document.getElementById('shift-mode-banner');
-    const titleEl = document.getElementById('shift-banner-title');
     if (banner) banner.classList.remove('hidden');
-    if (titleEl) {
-      const displayTitle = getSubjectFullTitle(cls.title, cls.type) || cls.title;
-      titleEl.textContent = `✦ Shift: ${displayTitle} (${batches.length} batch${batches.length === 1 ? '' : 'es'} • ${getTeacherDisplayName(cls.teacher)})`;
-    }
+    updateShiftBannerTitle();
+    updateShiftBatchStripUI();
 
     updateElectiveReminderPill();
     renderMobileView();
@@ -3794,6 +3891,7 @@ const TimetableApp = (function () {
     state.shiftMode = null;
     const banner = document.getElementById('shift-mode-banner');
     if (banner) banner.classList.add('hidden');
+    updateShiftBatchStripUI();
     updateElectiveReminderPill();
     renderMobileView();
     renderDesktopView();
@@ -3935,14 +4033,6 @@ const TimetableApp = (function () {
       });
       tbody.appendChild(row);
     }
-
-    const hintRow = document.createElement('tr');
-    const hintCell = document.createElement('td');
-    hintCell.colSpan = hours.length + 1;
-    hintCell.style.cssText = 'text-align:center; padding:8px; opacity:0.65; font-size:0.75rem; border:none;';
-    hintCell.textContent = 'Green = Batch+Teacher Free • ⚠ = Possible elective • Red = Only one free • — = Both busy • Tap any slot';
-    hintRow.appendChild(hintCell);
-    tbody.appendChild(hintRow);
   }
 
   function openShiftSlotModal(slot) {

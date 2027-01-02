@@ -61,6 +61,7 @@ body.screenshot-mode #teacher-controls,
 body.screenshot-mode #floating-batch,
 body.screenshot-mode #floating-add-btn,
 body.screenshot-mode #camera-btn,
+body.screenshot-mode #shift-batch-strip,
 body.screenshot-mode #mode-toast,
 body.screenshot-mode .filter-group {
     display: none !important;
@@ -3062,6 +3063,16 @@ body.custom-mode .class-card:hover {
   background-clip: text;
 }
 
+.shift-btn-tm {
+  font-size: 0.52em;
+  font-weight: 700;
+  letter-spacing: 0;
+  margin-left: 1px;
+  vertical-align: super;
+  opacity: 0.78;
+  color: #c4b5fd;
+}
+
 @keyframes shiftWizardFade {
   0% {
     opacity: 0;
@@ -3483,4 +3494,129 @@ body.custom-mode .class-card {
 
 [data-theme="light"] .weekly-table td.cell-shift-free.cell-shift-warn .shift-cell-tag {
   color: #a16207;
+}
+
+/* =========================================
+   SHIFT BATCH FILTER STRIP (>3 batches)
+========================================= */
+.shift-batch-strip {
+  position: fixed;
+  bottom: calc(36px + env(safe-area-inset-bottom));
+  left: 10px;
+  right: 10px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(18, 18, 28, 0.94);
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  z-index: 950;
+  overflow: hidden;
+}
+
+.shift-batch-strip.hidden {
+  display: none !important;
+}
+
+.shift-batch-strip.table-mode {
+  right: 84px;
+}
+
+[data-theme="light"] .shift-batch-strip {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(109, 40, 217, 0.32);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.shift-batch-scroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 10px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shift-batch-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.shift-batch-chip {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  background: rgba(139, 92, 246, 0.24);
+  color: #f5f3ff;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.shift-batch-chip.excluded {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-muted);
+  opacity: 0.52;
+  text-decoration: line-through;
+}
+
+[data-theme="light"] .shift-batch-chip {
+  background: rgba(109, 40, 217, 0.14);
+  border-color: rgba(109, 40, 217, 0.45);
+  color: #4c1d95;
+}
+
+[data-theme="light"] .shift-batch-chip.excluded {
+  background: transparent;
+  border-color: rgba(0, 0, 0, 0.15);
+  color: #6b7280;
+}
+
+.shift-batch-arrow {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #c4b5fd;
+  background: linear-gradient(90deg, rgba(18, 18, 28, 0) 0%, rgba(18, 18, 28, 0.96) 55%);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+[data-theme="light"] .shift-batch-arrow {
+  color: #6d28d9;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.96) 55%);
+}
+
+.shift-batch-arrow.hidden {
+  opacity: 0;
+}
+
+/* Give bottom clearance so last card / table rows sit above the strip + footer */
+body.shift-batch-strip-active .day-view {
+  padding-bottom: calc(122px + env(safe-area-inset-bottom)) !important;
+}
+
+body.shift-batch-strip-active #compact-container {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
 }
