@@ -10,9 +10,7 @@ const sortedTeacherCodes = Object.keys(allTeachers).sort((a, b) => b.length - a.
 const CONFIG = { sheetIndex: 0 };
 
 function getSubjectDict(semester) {
-    if (semester == 1) return dictionaries.subjectsSem1 || {};
-    if (semester == 4) return dictionaries.subjectsSem4 || {};
-    return dictionaries.subjectsSem3 || {};
+    return dictionaries[`subjectsSem${semester}`] || {};
 }
 
 // Known Sem 4 elective codes mapped to canonical course code & category
@@ -747,6 +745,8 @@ function main() {
                 // Also keep legacy naming: 62.xlsx, 128.xlsx, 1.xlsx
                 if (/^\d+-\d+\.xlsx$/.test(lowerItem) || lowerItem === '62.xlsx' || lowerItem === '128.xlsx' || lowerItem === '1.xlsx') {
                     filesToParse.push(fullPath);
+                } else if (lowerItem.endsWith('.xlsx') && !lowerItem.startsWith('~$')) {
+                    console.warn(`   ⚠️ Skipping unrecognized filename "${item}" (expected "{sem}-{series}.xlsx", e.g. 4-128.xlsx, 6-62.xlsx)`);
                 }
             }
         });
@@ -798,7 +798,7 @@ function main() {
     // --- DEDUPLICATOR ---
     const uniqueClasses = new Map();
     combinedSchedule.forEach(entry => {
-        const uniqueKey = `${entry.semester}-${entry.batch}-${entry.day}-${entry.start}-${entry.subject}-${entry.room}-${entry.type}-${entry.subBatch || ''}`;
+        const uniqueKey = `${entry.semester}-${entry.series || '62'}-${entry.batch}-${entry.day}-${entry.start}-${entry.subject}-${entry.room}-${entry.type}-${entry.subBatch || ''}`;
         if (!uniqueClasses.has(uniqueKey)) {
             uniqueClasses.set(uniqueKey, entry);
         }

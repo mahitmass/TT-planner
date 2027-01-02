@@ -4,6 +4,8 @@ const staticData = require('./static_data');
 
 let overrides = { deletions: [], additions: [] };
 try { overrides = require('./manual_overrides'); } catch (err) {}
+let loadFallbackFromJiitTT = null;
+try { ({ loadFallbackFromJiitTT } = require('./import_jiit_tt')); } catch (err) {}
 
 if (!fs.existsSync('parsed_output.json')) {
     console.warn('🚨 parsed_output.json not found. Outputting empty data.js');
@@ -15,12 +17,7 @@ const rawData = JSON.parse(fs.readFileSync('parsed_output.json', 'utf8'));
 // Smart Subject Lookup: Handles both "24B11CS312" and "CS312" automatically!
 function getSubjectName(code, semester) {
     let cleanCode = code.replace(/\(.*\)/, '').trim();
-    let subjDict = (semester == 1 || semester == '1')
-        ? dictionaries.subjectsSem1
-        : (semester == 4 || semester == '4')
-            ? dictionaries.subjectsSem4
-            : dictionaries.subjectsSem3;
-    if (!subjDict) subjDict = {};
+    let subjDict = dictionaries[`subjectsSem${semester}`] || {};
 
     // Try exact match first (e.g., 24B11CS312)
     if (subjDict[cleanCode]) return subjDict[cleanCode];
@@ -177,12 +174,15 @@ if (fs.existsSync('parsed_electives.json')) {
                 });
             }
 
-            // Resolve applicable real batches (skips phantom ranges like B13!)
+            // Resolve applicable real batches (skips phantom ranges like B13 & keeps 62/128 isolated!)
+            const seriesRealBatches = entry.series
+                ? realBatches.filter(b => (batchSeriesMap[semKey] && batchSeriesMap[semKey][b]) === String(entry.series))
+                : realBatches;
             let applicableBatches = [];
             if (entry.batchLetters && entry.batchLetters.length > 0) {
-                applicableBatches = realBatches.filter(b => entry.batchLetters.includes(b.charAt(0).toUpperCase()));
+                applicableBatches = seriesRealBatches.filter(b => entry.batchLetters.includes(b.charAt(0).toUpperCase()));
             } else if (entry.explicitBatches && entry.explicitBatches.length > 0) {
-                applicableBatches = realBatches.filter(b => entry.explicitBatches.includes(b));
+                applicableBatches = seriesRealBatches.filter(b => entry.explicitBatches.includes(b));
             }
             if (applicableBatches.length === 0) return;
 
@@ -208,8 +208,8 @@ if (fs.existsSync('parsed_electives.json')) {
         const options = {};
         ['de1', 'hss1', 'minor'].forEach(catId => {
             if (catOptions[catId] && catOptions[catId].size > 0) {
-                categories.push(categoryMeta[catId]);
-                options[catId] = Array.from(catOptions[catId].values())
+                const builtOptions = Array.from(catOptions[catId].values())
+                    .filter(opt => opt.slots.length > 0)
                     .map(opt => {
                         opt.slots.sort((a, b) => a.day !== b.day ? a.day - b.day : (a.start !== b.start ? a.start - b.start : a.code.localeCompare(b.code)));
                         return {
@@ -220,6 +220,10 @@ if (fs.existsSync('parsed_electives.json')) {
                         };
                     })
                     .sort((a, b) => a.title.localeCompare(b.title));
+                if (builtOptions.length > 0) {
+                    categories.push(categoryMeta[catId]);
+                    options[catId] = builtOptions;
+                }
             }
         });
 
@@ -231,6 +235,89 @@ if (fs.existsSync('parsed_electives.json')) {
             };
         }
     });
+}
+
+// === MERGE FALLBACK GRIDS (ONLY FOR (sem, series) MISSING FROM raw_data/) ===
+const existingPairs = new Set();
+Object.keys(finalBatches).forEach(sem => {
+    Object.keys(finalBatches[sem]).forEach(bName => {
+        const s = (batchSeriesMap[sem] && batchSeriesMap[sem][bName]) || '62';
+        existingPairs.add(`${sem}-${s}`);
+    });
+});
+
+let lunchHoursObj = {
+    '1': { '62': 12, '128': 13 },
+    '2': { '62': 12, '128': 13 },
+    '3': { '62': 13, '128': 13 },
+    '4': { '62': 13, '128': 12 }
+};
+
+const mergedTeachers62 = { ...(dictionaries.teachers62 || {}) };
+const mergedTeachers128 = { ...(dictionaries.teachers128 || {}) };
+
+if (loadFallbackFromJiitTT) {
+    const fb = loadFallbackFromJiitTT(existingPairs, ['2', '4']);
+    if (fb) {
+        lunchHoursObj = { ...lunchHoursObj, ...fb.lunchHours };
+
+        // Fill ONLY missing teacher abbreviations (never overwrite existing dictionary entries)
+        Object.entries(fb.faculty62 || {}).forEach(([k, v]) => {
+            if (!mergedTeachers62[k] && v) mergedTeachers62[k] = v;
+        });
+        Object.entries(fb.faculty128 || {}).forEach(([k, v]) => {
+            if (!mergedTeachers128[k] && v) mergedTeachers128[k] = v;
+        });
+
+        // Merge schedules & batchSeries for missing (sem, series) pairs
+        Object.entries(fb.addedSchedules || {}).forEach(([sem, batchesObj]) => {
+            if (!finalBatches[sem]) finalBatches[sem] = {};
+            if (!batchSeriesMap[sem]) batchSeriesMap[sem] = {};
+            Object.entries(batchesObj).forEach(([bName, classes]) => {
+                if (!finalBatches[sem][bName]) {
+                    finalBatches[sem][bName] = classes;
+                    batchSeriesMap[sem][bName] = fb.addedSeries[sem][bName];
+                }
+            });
+        });
+
+        // Merge electives cleanly (same code merges batches + slots so no duplicate cards)
+        Object.entries(fb.addedElectives || {}).forEach(([sem, cfg]) => {
+            if (!electivesConfigObj[sem]) {
+                electivesConfigObj[sem] = {
+                    version: `sem${sem}-v1`,
+                    categories: [],
+                    options: {}
+                };
+            }
+            const target = electivesConfigObj[sem];
+            (cfg.categories || []).forEach(cat => {
+                if (!target.categories.some(c => c.id === cat.id)) {
+                    target.categories.push(cat);
+                }
+                if (!target.options[cat.id]) target.options[cat.id] = [];
+                (cfg.options[cat.id] || []).forEach(opt => {
+                    const existingOpt = target.options[cat.id].find(o => o.code === opt.code);
+                    if (existingOpt) {
+                        const batchSet = new Set([...(existingOpt.batches || []), ...(opt.batches || [])]);
+                        existingOpt.batches = Array.from(batchSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+                        existingOpt.slots.push(...(opt.slots || []));
+                        existingOpt.slots.sort((a, b) => a.day !== b.day ? a.day - b.day : (a.start !== b.start ? a.start - b.start : a.code.localeCompare(b.code)));
+                    } else {
+                        target.options[cat.id].push(opt);
+                    }
+                });
+                target.options[cat.id].sort((a, b) => a.title.localeCompare(b.title));
+            });
+        });
+
+        if (fb.summary.length > 0) {
+            console.log('\n🌐 Fallback grids loaded from jiit-tt (MIT License):');
+            fb.summary.forEach(s => {
+                console.log(`   Sem ${s.sem} (${s.series}): ${s.batches} batches, ${s.coreCount} core entries, ${s.elecSlotCount} elective slots`);
+            });
+        }
+    }
 }
 
 let scheduleMapString = "{\n";
@@ -248,7 +335,7 @@ semesters.forEach((sem, k) => {
         });
 
         finalBatches[sem][bName].forEach((cls, j) => {
-            scheduleMapString += `      { "day": ${cls.day}, "start": ${cls.start}, "duration": ${cls.duration}, "title": "${cls.title}", "code": "${cls.code}", "teacher": "${cls.teacher}", "type": "${cls.type}" }${j < finalBatches[sem][bName].length - 1 ? ',' : ''}\n`;
+            scheduleMapString += `      { "day": ${cls.day}, "start": ${cls.start}, "duration": ${cls.duration}, "title": ${JSON.stringify(cls.title)}, "code": ${JSON.stringify(cls.code)}, "teacher": ${JSON.stringify(cls.teacher)}, "type": ${JSON.stringify(cls.type)} }${j < finalBatches[sem][bName].length - 1 ? ',' : ''}\n`;
         });
         scheduleMapString += `    ]${i < sortedBatches.length - 1 ? ',' : ''}\n`;
     });
@@ -256,5 +343,57 @@ semesters.forEach((sem, k) => {
 });
 scheduleMapString += "}";
 
-let fileContent = `// AUTOMATICALLY GENERATED\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst electivesConfig = ${JSON.stringify(electivesConfigObj, null, 2)};\nconst facultyNames = ${JSON.stringify(dictionaries.teachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(dictionaries.teachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
+let fileContent = `// AUTOMATICALLY GENERATED\n// Fallback grids for 62 Sem 2, 128 Sem 2, 128 Sem 4 sourced from https://github.com/8BitsLife/jiit-tt (MIT License, Copyright (c) 2026 Gajanan Ji Sarvesh).\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst lunchHours = ${JSON.stringify(lunchHoursObj, null, 2)};\nconst electivesConfig = ${JSON.stringify(electivesConfigObj, null, 2)};\nconst facultyNames = ${JSON.stringify(mergedTeachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(mergedTeachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
 fs.writeFileSync('../js/data.js', fileContent);
+
+// === ACCURACY AUDIT REPORT ===
+const allTeacherDict62 = mergedTeachers62;
+const allTeacherDict128 = mergedTeachers128;
+const unmappedSubjects = new Set();
+const unmappedTeachers = new Set();
+const missingRooms = new Set();
+let tbaRooms = 0;
+let tbaTeachers = 0;
+let oobSlots = 0;
+
+console.log('\n📋 === ACCURACY AUDIT REPORT ===');
+semesters.forEach(sem => {
+    const batches = Object.keys(finalBatches[sem]);
+    const seriesCount = {};
+    let coreTotal = 0;
+    batches.forEach(b => {
+        const s = (batchSeriesMap[sem] && batchSeriesMap[sem][b]) || '62';
+        const tDict = s === '128' ? allTeacherDict128 : allTeacherDict62;
+        seriesCount[s] = (seriesCount[s] || 0) + 1;
+        coreTotal += finalBatches[sem][b].length;
+        finalBatches[sem][b].forEach(c => {
+            if (c.day < 1 || c.day > 6 || c.start < 8 || c.start + c.duration > 17 || (c.day === 6 && c.start + c.duration > 13)) oobSlots++;
+            if (!c.code || c.code === 'TBA') tbaRooms++;
+            else c.code.split(',').map(r => r.trim()).filter(Boolean).forEach(r => { if (!staticData.classroomLocations[r]) missingRooms.add(r); });
+            if (!c.teacher || c.teacher === 'TBA') tbaTeachers++;
+            else c.teacher.split(/[,/\s]+/).map(t => t.trim().toUpperCase()).filter(Boolean).forEach(t => { if (t !== 'TBA' && !tDict[t] && !allTeacherDict62[t] && !allTeacherDict128[t]) unmappedTeachers.add(`${s}:${t}`); });
+            if (/^\d{2}[A-Z]\d+[A-Z]{2}\d+$/.test(c.title.replace(/\s*\(G\d+\)$/, ''))) unmappedSubjects.add(c.title);
+        });
+    });
+    const seriesSummary = Object.entries(seriesCount).map(([k, v]) => `${k}: ${v} batches`).join(', ');
+    console.log(`   Sem ${sem}: ${coreTotal} core entries (${seriesSummary})`);
+});
+Object.entries(electivesConfigObj).forEach(([sem, cfg]) => {
+    let slotCount = 0;
+    Object.values(cfg.options || {}).forEach(opts => opts.forEach(o => o.slots.forEach(s => {
+        slotCount++;
+        const firstB = (s.batches && s.batches[0]) || '';
+        const ser = (batchSeriesMap[sem] && batchSeriesMap[sem][firstB]) || '62';
+        const tDict = ser === '128' ? allTeacherDict128 : allTeacherDict62;
+        if (s.day < 1 || s.day > 6 || s.start < 8 || s.start + s.duration > 17 || (s.day === 6 && s.start + s.duration > 13)) oobSlots++;
+        if (!s.code || s.code === 'TBA') tbaRooms++;
+        else s.code.split(',').map(r => r.trim()).filter(Boolean).forEach(r => { if (!staticData.classroomLocations[r]) missingRooms.add(r); });
+        if (!s.teacher || s.teacher === 'TBA') tbaTeachers++;
+        else s.teacher.split(/[,/\s]+/).map(t => t.trim().toUpperCase()).filter(Boolean).forEach(t => { if (t !== 'TBA' && !tDict[t] && !allTeacherDict62[t] && !allTeacherDict128[t]) unmappedTeachers.add(`${ser}:${t}`); });
+    })));
+    console.log(`   Sem ${sem} electives/minors: ${slotCount} slots`);
+});
+console.log(`   TBA rooms: ${tbaRooms} | TBA teachers: ${tbaTeachers} | Out-of-bounds: ${oobSlots}`);
+console.log(`   Unmapped subjects (${unmappedSubjects.size}): ${[...unmappedSubjects].sort().join(', ') || 'none'}`);
+console.log(`   Unmapped teachers (${unmappedTeachers.size}): ${[...unmappedTeachers].sort().join(', ') || 'none'}`);
+console.log(`   Missing room popups (${missingRooms.size}): ${[...missingRooms].sort().join(', ') || 'none'}`);

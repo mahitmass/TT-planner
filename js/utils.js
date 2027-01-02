@@ -126,25 +126,21 @@ function debounce(func, wait) {
 function getTeacherDisplayName(code) {
   if (!code) return "TBA";
 
-  // 1. Try finding in the Standard (62) List
-  if (typeof facultyNames !== 'undefined' && facultyNames[code]) {
-    return facultyNames[code];
-  }
+  const prefer128 = typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128');
+  const firstMap = prefer128 ? (typeof facultyNames128 !== 'undefined' ? facultyNames128 : null) : (typeof facultyNames !== 'undefined' ? facultyNames : null);
+  const secondMap = prefer128 ? (typeof facultyNames !== 'undefined' ? facultyNames : null) : (typeof facultyNames128 !== 'undefined' ? facultyNames128 : null);
+  const lookup = (k) => (firstMap && firstMap[k]) || (secondMap && secondMap[k]) || null;
 
-  // 2. Try finding in the 128 List (NEW ADDITION)
-  if (typeof facultyNames128 !== 'undefined' && facultyNames128[code]) {
-    return facultyNames128[code];
-  }
+  // 1. Direct lookup (prioritizes the active campus series dictionary)
+  const direct = lookup(code);
+  if (direct) return direct;
 
-  // 3. Handle combined names like "NG / INC" or "LM,MKT"
+  // 2. Handle combined names like "NG / INC" or "LM,MKT"
   if (code.includes('/') || code.includes(',')) {
     return code.split(/[\/,]+/)
       .map(part => {
         const trimmed = part.trim();
-        // Check both lists for each part
-        if (typeof facultyNames !== 'undefined' && facultyNames[trimmed]) return facultyNames[trimmed];
-        if (typeof facultyNames128 !== 'undefined' && facultyNames128[trimmed]) return facultyNames128[trimmed];
-        return trimmed;
+        return lookup(trimmed) || trimmed;
       })
       .join(' / ');
   }

@@ -423,6 +423,7 @@ module.exports = {
         "VGO": "Dr. Varun Goel",
         "VIP": "Vipul Kumar",
         "VSS": "Vaishali Sharma",
+        "AAM": "Aamna Ahmed",
         "AIS": "Dr. Ankita Jaiswal",
         "ANJ": "Dr. Anjali",
         "DPA": "Dr. Deepika Varshney",
@@ -433,6 +434,7 @@ module.exports = {
         "RSS": "Dr. Rajshree Srivastav",
         "SN": "Prof. Sujata Mohanty",
         "SNS": "Prof. Sajai Vir Singh",
+        "SVT": "Shivangi Tyagi",
         "UMF": "Dr. Umesh Khanduri"
     },
     teachers128: {

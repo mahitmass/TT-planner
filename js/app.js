@@ -1407,9 +1407,21 @@ const TimetableApp = (function () {
     return dayView;
   }
 
+  function getLunchHour(sem, batch) {
+    const targetSem = String(sem || state.currentSemester);
+    const targetBatch = batch || state.currentBatch;
+    const series = (typeof batchSeries !== 'undefined' && batchSeries[targetSem] && batchSeries[targetSem][targetBatch])
+      ? batchSeries[targetSem][targetBatch]
+      : (typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128') ? '128' : '62');
+    if (typeof lunchHours !== 'undefined' && lunchHours && lunchHours[targetSem] && typeof lunchHours[targetSem][series] === 'number') {
+      return lunchHours[targetSem][series];
+    }
+    return targetSem === '1' ? 12 : 13;
+  }
+
   function renderDayClasses(container, classes) {
     let lastEndTime = classes[0].start;
-    let lunchStart = (state.currentSemester == 1 || state.currentSemester === '1') ? 12 : 13;
+    let lunchStart = getLunchHour(state.currentSemester, state.currentBatch);
     let lunchEnd = lunchStart + 1;
 
     classes.forEach((cls, index) => {
@@ -1584,7 +1596,9 @@ const TimetableApp = (function () {
       table.appendChild(tbody);
     }
 
-    const hours = [9, 10, 11, 12, 13, 14, 15, 16];
+    const has8am = (state.currentSchedule || []).some(c => c.start < 9) ||
+      (state.shiftMode && state.shiftMode.cls && state.shiftMode.cls.start < 9);
+    const hours = has8am ? [8, 9, 10, 11, 12, 13, 14, 15, 16] : [9, 10, 11, 12, 13, 14, 15, 16];
 
     // ================= HEADER (Time Slots) =================
     thead.innerHTML = '';
@@ -1715,7 +1729,7 @@ const TimetableApp = (function () {
   function createEmptyTableCell(day, hour) {
     const cell = document.createElement('td');
     cell.setAttribute('data-day', day);
-    let lunchHour = (state.currentSemester == 1 || state.currentSemester === '1') ? 12 : 13;
+    let lunchHour = getLunchHour(state.currentSemester, state.currentBatch);
     if (hour === lunchHour) {
       cell.className = 'cell-break';
       cell.innerHTML = '<span style="font-size:0.6rem; opacity:0.5;">LUNCH</span>';
@@ -3465,7 +3479,8 @@ const TimetableApp = (function () {
 
   function maybePromptElectives(sem, batch) {
     const cats = getBatchElectiveCategories(sem, batch);
-    if (cats.length === 0) return;
+    const hasRequired = cats.some(c => !c.optional);
+    if (!hasRequired) return;
     const done = Storage.get(`electivesSetupDone_${sem}`, 'false') === 'true';
     if (done) return;
     // Also skip auto-prompt if electives are already saved for any batch in this semester
@@ -3739,7 +3754,7 @@ const TimetableApp = (function () {
     const teacherFree = !teacherConflict;
     const freeRooms = SHIFT_BIG_ROOMS.filter(r => !occupiedRooms.has(r));
 
-    const lunchHour = (state.currentSemester == 1 || state.currentSemester === '1') ? 12 : 13;
+    const lunchHour = getLunchHour(state.currentSemester, shiftCtx.batches[0] || state.currentBatch);
     const isLunch = startHour <= lunchHour && lunchHour < startHour + dur;
     const isSatOff = day === 6 && (startHour + dur) > 13;
 
@@ -3905,8 +3920,9 @@ const TimetableApp = (function () {
     const shiftCtx = state.shiftMode;
     const dur = shiftCtx.cls.duration || 1;
     const maxStart = 17 - dur;
+    const minStart = (shiftCtx.cls.start < 9) ? 8 : 9;
     const slots = [];
-    for (let h = 9; h <= maxStart; h++) {
+    for (let h = minStart; h <= maxStart; h++) {
       slots.push(evaluateShiftSlot(shiftCtx, day, h));
     }
 
