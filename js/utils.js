@@ -123,19 +123,31 @@ function debounce(func, wait) {
 // 4. Data Formatters
 // Safe access to global data objects defined in data.js
 
-function getTeacherDisplayName(code) {
+function getTeacherDisplayName(code, sem, batch) {
   if (!code) return "TBA";
 
-  const prefer128 = typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128');
+  let series = null;
+  if (sem != null && batch && typeof batchSeries !== 'undefined' && batchSeries[String(sem)] && batchSeries[String(sem)][batch]) {
+    series = batchSeries[String(sem)][batch];
+  } else if (typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128')) {
+    series = '128';
+  } else {
+    series = '62';
+  }
+
+  const semMap = (sem != null && typeof facultyBySem !== 'undefined' && facultyBySem[String(sem)] && facultyBySem[String(sem)][series])
+    ? facultyBySem[String(sem)][series]
+    : null;
+  const prefer128 = series === '128';
   const firstMap = prefer128 ? (typeof facultyNames128 !== 'undefined' ? facultyNames128 : null) : (typeof facultyNames !== 'undefined' ? facultyNames : null);
   const secondMap = prefer128 ? (typeof facultyNames !== 'undefined' ? facultyNames : null) : (typeof facultyNames128 !== 'undefined' ? facultyNames128 : null);
-  const lookup = (k) => (firstMap && firstMap[k]) || (secondMap && secondMap[k]) || null;
+  const lookup = (k) => (semMap && (semMap[k] || semMap[k.toUpperCase()])) || (firstMap && (firstMap[k] || firstMap[k.toUpperCase()])) || (secondMap && (secondMap[k] || secondMap[k.toUpperCase()])) || null;
 
-  // 1. Direct lookup (prioritizes the active campus series dictionary)
-  const direct = lookup(code);
+  // 1. Direct lookup (exact semester + campus wins first!)
+  const direct = lookup(code.trim());
   if (direct) return direct;
 
-  // 2. Handle combined names like "NG / INC" or "LM,MKT"
+  // 2. Handle combined names like "NG / INC" or "LM,MKT" (preserves spaces inside codes like "AKS (HS)")
   if (code.includes('/') || code.includes(',')) {
     return code.split(/[\/,]+/)
       .map(part => {

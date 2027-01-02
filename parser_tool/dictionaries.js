@@ -875,6 +875,24 @@ module.exports = {
         "15B11MA111": "Maths-1",
         "MA112": "Maths-1"
     },
+    subjectsSem2: {
+        "15B11HS111": "UHV",
+        "24B11HS111": "UHV",
+        "24B16HS111": "Life Skills",
+        "15B11CI121": "SDF-II",
+        "15B11CI211": "SDF-II",
+        "24B15CS121": "SDF-II Lab",
+        "15B11MA111": "Maths-1",
+        "15B11MA211": "Maths-2",
+        "15B11MA212": "Maths-2 (Biotech)",
+        "15B11PH211": "Physics-2",
+        "15B17PH271": "Physics Lab-2",
+        "15B11PH212": "Biophysical Techniques",
+        "18B11CI121": "Computers & Programming - II",
+        "18B15CI121": "Computer Programming - II Lab",
+        "18B15BT111": "Basic Bioscience Lab",
+        "18B15GE112": "Workshop"
+    },
     subjectsSem3: {
         "26B11MA222": "Mathematical and Statistics",
         "MA222": "Mathematical and Statistics",

@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+const dictionaries = require('./dictionaries');
+
 const LAB_PERIODS = { GE111: 3, GE112: 3, CS245: 1, BT212: 1 };
 
 const ELECTIVE_CAT_MAP = {
@@ -47,6 +49,7 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
     const addedSchedules = {};   // { sem: { batch: [cls, ...] } }
     const addedSeries = {};      // { sem: { batch: series } }
     const addedElectives = {};   // { sem: { version, categories, options } }
+    const facultyBySem = {};     // { sem: { series: { code: fullName } } }
     const lunchHours = {};       // { sem: { series: hour } }
     const summary = [];
 
@@ -58,6 +61,10 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
 
             if (!lunchHours[sem]) lunchHours[sem] = {};
             lunchHours[sem][series] = 8 + (typeof semObj.lunch === 'number' ? semObj.lunch : 5);
+
+            // Always capture accurate per-(sem, series) faculty table (prevents cross-sem/campus collisions like ANK, SAK, AKB, AKM, HMA, HMB)
+            if (!facultyBySem[sem]) facultyBySem[sem] = {};
+            facultyBySem[sem][series] = { ...campusFac, ...(semObj.faculty || {}) };
 
             // Skip grids that already have an official Excel parsed from raw_data/
             const pairKey = `${sem}-${series}`;
@@ -103,7 +110,8 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
                     const start = 8 + entry.s;
                     const duration = computeDuration(entry);
                     const type = mapType(entry.t);
-                    const rawTitle = (COURSES[entry.c] && (COURSES[entry.c].full || COURSES[entry.c].short)) ? (COURSES[entry.c].full || COURSES[entry.c].short) : entry.c;
+                    const semDict = dictionaries[`subjectsSem${sem}`] || {};
+                    const rawTitle = semDict[entry.c] || ((COURSES[entry.c] && (COURSES[entry.c].full || COURSES[entry.c].short)) ? (COURSES[entry.c].full || COURSES[entry.c].short) : entry.c);
                     const cleanTitle = String(rawTitle).replace(/\s*\(?Lab\)?$/ig, '').trim();
                     const room = (entry.r || '').trim() || 'TBA';
                     const teacher = Array.isArray(entry.f) && entry.f.length > 0
@@ -120,9 +128,10 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
                         const optMap = elecOptMaps[catMeta.id];
 
                         if (!optMap.has(canonicalCode)) {
-                            const optTitle = (COURSES[canonicalCode] && (COURSES[canonicalCode].full || COURSES[canonicalCode].short))
+                            const semDictOpt = dictionaries[`subjectsSem${sem}`] || {};
+                            const optTitle = semDictOpt[canonicalCode] || ((COURSES[canonicalCode] && (COURSES[canonicalCode].full || COURSES[canonicalCode].short))
                                 ? String(COURSES[canonicalCode].full || COURSES[canonicalCode].short).trim()
-                                : canonicalCode;
+                                : canonicalCode);
                             optMap.set(canonicalCode, {
                                 code: canonicalCode,
                                 title: optTitle,
@@ -200,13 +209,6 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
                 coreCount,
                 elecSlotCount
             });
-
-            // Also return any semester-specific faculty overrides (rare initials collisions)
-            if (semObj.faculty && Object.keys(semObj.faculty).length > 0) {
-                Object.entries(semObj.faculty).forEach(([k, v]) => {
-                    if (!campusFac[k] && v) campusFac[k] = v;
-                });
-            }
         });
     });
 
@@ -214,6 +216,7 @@ function loadFallbackFromJiitTT(existingPairs, targetSemesters = ['2', '4']) {
         addedSchedules,
         addedSeries,
         addedElectives,
+        facultyBySem,
         lunchHours,
         faculty62: FACULTY_62 || {},
         faculty128: FACULTY_128 || {},

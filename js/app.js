@@ -250,8 +250,32 @@ const TimetableApp = (function () {
     return shared;
   }
   
+  function getActiveSeries() {
+    if (state.searchSeries === '62' || state.searchSeries === '128') return state.searchSeries;
+    if (typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128')) {
+      return '128';
+    }
+    const sem = String(state.currentSemester || '');
+    if (typeof batchSeries !== 'undefined' && batchSeries[sem] && batchSeries[sem][state.currentBatch]) {
+      return batchSeries[sem][state.currentBatch];
+    }
+    return '62';
+  }
+
+  function getBatchSeriesFor(sem, batch) {
+    const s = String(sem || state.currentSemester || '');
+    if (typeof batchSeries !== 'undefined' && batchSeries[s] && batchSeries[s][batch]) {
+      return batchSeries[s][batch];
+    }
+    return /^[FEH]/.test(batch || '') ? '128' : '62';
+  }
+
   // ==================== ROOM SCHEDULE GENERATION ====================
-  function loadRoomSchedule(roomCode, roomName) {
+  function loadRoomSchedule(roomCode, roomName, targetSeries) {
+    const activeSeries = targetSeries || getActiveSeries();
+    if (!state.searchReturnBatch) state.searchReturnBatch = state.currentBatch;
+    state.searchSeries = activeSeries;
+
     if (dom.selectedBatchLabel) dom.selectedBatchLabel.textContent = `Room: ${roomCode}`;
     if (dom.floatingBatch) dom.floatingBatch.textContent = `ROOM ${roomCode}`;
 
@@ -262,15 +286,17 @@ const TimetableApp = (function () {
     document.querySelectorAll('.batch-btn').forEach(btn => btn.classList.remove('active-batch'));
 
     let roomSchedule = [];
+    const matchesRoom = (codeStr) => (codeStr || '').split(',').map(r => r.trim()).includes(roomCode);
 
-    // Search ALL semesters and ALL batches for classes in this room
+    // Search strictly within the active series (62 OR 128) across the active semester first (or all sems in that series)
     if (typeof scheduleMap !== 'undefined') {
       Object.keys(scheduleMap).forEach(semKey => {
         const semBatches = scheduleMap[semKey];
         Object.keys(semBatches).forEach(batchKey => {
+          if (getBatchSeriesFor(semKey, batchKey) !== activeSeries) return;
           const classes = semBatches[batchKey];
           classes.forEach(cls => {
-            if (cls.code === roomCode) {
+            if (matchesRoom(cls.code)) {
               let existing = roomSchedule.find(c =>
                 c.day === cls.day &&
                 c.start === cls.start &&
@@ -287,6 +313,7 @@ const TimetableApp = (function () {
               } else {
                 roomSchedule.push({
                   ...cls,
+                  _sem: semKey,
                   batchNames: [batchKey]
                 });
               }
@@ -296,13 +323,15 @@ const TimetableApp = (function () {
       });
     }
 
-    // Also include elective classes held in this room
+    // Also include elective classes held in this room for the active series ONLY
     if (typeof electivesConfig !== 'undefined' && electivesConfig) {
-      Object.values(electivesConfig).forEach(cfg => {
+      Object.entries(electivesConfig).forEach(([semKey, cfg]) => {
         Object.values(cfg.options || {}).forEach(opts => {
           opts.forEach(opt => {
             (opt.slots || []).forEach(slot => {
-              if (slot.code === roomCode) {
+              const sBatches = (slot.batches || []).filter(b => getBatchSeriesFor(semKey, b) === activeSeries);
+              if (sBatches.length === 0) return;
+              if (matchesRoom(slot.code)) {
                 let existing = roomSchedule.find(c =>
                   c.day === slot.day &&
                   c.start === slot.start &&
@@ -312,7 +341,7 @@ const TimetableApp = (function () {
                   c.type === slot.type
                 );
                 if (existing) {
-                  (slot.batches || []).forEach(b => {
+                  sBatches.forEach(b => {
                     if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
                   });
                 } else {
@@ -324,7 +353,8 @@ const TimetableApp = (function () {
                     code: slot.code,
                     teacher: slot.teacher,
                     type: slot.type,
-                    batchNames: [...(slot.batches || [])]
+                    _sem: semKey,
+                    batchNames: [...sBatches]
                   });
                 }
               }
@@ -1045,8 +1075,32 @@ const TimetableApp = (function () {
     return shared;
   }
   
+  function getActiveSeries() {
+    if (state.searchSeries === '62' || state.searchSeries === '128') return state.searchSeries;
+    if (typeof document !== 'undefined' && document.body && document.body.classList && document.body.classList.contains('series-128')) {
+      return '128';
+    }
+    const sem = String(state.currentSemester || '');
+    if (typeof batchSeries !== 'undefined' && batchSeries[sem] && batchSeries[sem][state.currentBatch]) {
+      return batchSeries[sem][state.currentBatch];
+    }
+    return '62';
+  }
+
+  function getBatchSeriesFor(sem, batch) {
+    const s = String(sem || state.currentSemester || '');
+    if (typeof batchSeries !== 'undefined' && batchSeries[s] && batchSeries[s][batch]) {
+      return batchSeries[s][batch];
+    }
+    return /^[FEH]/.test(batch || '') ? '128' : '62';
+  }
+
   // ==================== ROOM SCHEDULE GENERATION ====================
-  function loadRoomSchedule(roomCode, roomName) {
+  function loadRoomSchedule(roomCode, roomName, targetSeries) {
+    const activeSeries = targetSeries || getActiveSeries();
+    if (!state.searchReturnBatch) state.searchReturnBatch = state.currentBatch;
+    state.searchSeries = activeSeries;
+
     if (dom.selectedBatchLabel) dom.selectedBatchLabel.textContent = `Room: ${roomCode}`;
     if (dom.floatingBatch) dom.floatingBatch.textContent = `ROOM ${roomCode}`;
 
@@ -1057,15 +1111,17 @@ const TimetableApp = (function () {
     document.querySelectorAll('.batch-btn').forEach(btn => btn.classList.remove('active-batch'));
 
     let roomSchedule = [];
+    const matchesRoom = (codeStr) => (codeStr || '').split(',').map(r => r.trim()).includes(roomCode);
 
-    // Search ALL semesters and ALL batches for classes in this room
+    // Search strictly within the active series (62 OR 128) across the active semester first (or all sems in that series)
     if (typeof scheduleMap !== 'undefined') {
       Object.keys(scheduleMap).forEach(semKey => {
         const semBatches = scheduleMap[semKey];
         Object.keys(semBatches).forEach(batchKey => {
+          if (getBatchSeriesFor(semKey, batchKey) !== activeSeries) return;
           const classes = semBatches[batchKey];
           classes.forEach(cls => {
-            if (cls.code === roomCode) {
+            if (matchesRoom(cls.code)) {
               let existing = roomSchedule.find(c =>
                 c.day === cls.day &&
                 c.start === cls.start &&
@@ -1082,6 +1138,7 @@ const TimetableApp = (function () {
               } else {
                 roomSchedule.push({
                   ...cls,
+                  _sem: semKey,
                   batchNames: [batchKey]
                 });
               }
@@ -1091,13 +1148,15 @@ const TimetableApp = (function () {
       });
     }
 
-    // Also include elective classes held in this room
+    // Also include elective classes held in this room for the active series ONLY
     if (typeof electivesConfig !== 'undefined' && electivesConfig) {
-      Object.values(electivesConfig).forEach(cfg => {
+      Object.entries(electivesConfig).forEach(([semKey, cfg]) => {
         Object.values(cfg.options || {}).forEach(opts => {
           opts.forEach(opt => {
             (opt.slots || []).forEach(slot => {
-              if (slot.code === roomCode) {
+              const sBatches = (slot.batches || []).filter(b => getBatchSeriesFor(semKey, b) === activeSeries);
+              if (sBatches.length === 0) return;
+              if (matchesRoom(slot.code)) {
                 let existing = roomSchedule.find(c =>
                   c.day === slot.day &&
                   c.start === slot.start &&
@@ -1107,7 +1166,7 @@ const TimetableApp = (function () {
                   c.type === slot.type
                 );
                 if (existing) {
-                  (slot.batches || []).forEach(b => {
+                  sBatches.forEach(b => {
                     if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
                   });
                 } else {
@@ -1119,7 +1178,8 @@ const TimetableApp = (function () {
                     code: slot.code,
                     teacher: slot.teacher,
                     type: slot.type,
-                    batchNames: [...(slot.batches || [])]
+                    _sem: semKey,
+                    batchNames: [...sBatches]
                   });
                 }
               }
@@ -1449,7 +1509,8 @@ const TimetableApp = (function () {
   }
 
   function createClassCard(cls) {
-    const displayTeacher = getTeacherDisplayName(cls.teacher);
+    const teacherBatch = (cls.batchNames && cls.batchNames[0]) || state.currentBatch;
+    const displayTeacher = getTeacherDisplayName(cls.teacher, cls._sem || state.currentSemester, teacherBatch);
     const displayTitle = getSubjectFullTitle(cls.title, cls.type) || cls.title;
 
     const card = document.createElement('div');
@@ -2335,7 +2396,8 @@ const TimetableApp = (function () {
       const rawTitle = cls.title;
       const isFormatted = rawTitle.includes('(');
       const displayTitle = isFormatted ? rawTitle : (getSubjectFullTitle(rawTitle, cls.type) || rawTitle);
-      const displayTeacher = getTeacherDisplayName(cls.teacher);
+      const teacherBatch = (cls.batchNames && cls.batchNames[0]) || state.currentBatch;
+    const displayTeacher = getTeacherDisplayName(cls.teacher, cls._sem || state.currentSemester, teacherBatch);
 
       const sep = index > 0 ? '<div style="height: 1px; background: rgba(255,255,255,0.1); margin: 6px 0;"></div>' : '';
       const typeLabel = cls.type.charAt(0).toUpperCase() + cls.type.slice(1);
@@ -2638,8 +2700,19 @@ const TimetableApp = (function () {
 
     if (state.isTeacherMode) {
       // --- OPEN MODE ---
+      const activeSeries = getActiveSeries();
+      state.searchSeries = activeSeries;
+      state.searchReturnBatch = state.currentBatch;
+
       if (studentControls) studentControls.classList.add('hidden');
       if (teacherControls) teacherControls.classList.remove('hidden');
+
+      const searchInput = document.getElementById('teacher-search');
+      if (searchInput) {
+        searchInput.placeholder = activeSeries === '128'
+          ? 'Search 128 Series (e.g. ANK, Anuj, 3083)...'
+          : 'Search 62 Series (e.g. ANK, Manoj, G2)...';
+      }
 
       if (dom.filterPanel) {
         dom.filterPanel.classList.add('expanded');
@@ -2647,7 +2720,6 @@ const TimetableApp = (function () {
         if (dom.filterArrow) dom.filterArrow.textContent = '▲';
       }
       setTimeout(() => {
-        const searchInput = document.getElementById('teacher-search');
         if (searchInput) searchInput.focus();
       }, 300);
 
@@ -2671,7 +2743,10 @@ const TimetableApp = (function () {
         if (dom.filterArrow) dom.filterArrow.textContent = '▼';
       }
 
-      selectBatch(state.currentBatch);
+      const restoreBatch = state.searchReturnBatch || state.currentBatch;
+      state.searchReturnBatch = null;
+      state.searchSeries = null;
+      selectBatch(restoreBatch);
     }
 
     // THE FIX: Turn on the glass wall here too!
@@ -2702,42 +2777,84 @@ const TimetableApp = (function () {
       }
     };
 
-    input.addEventListener('input', (e) => {
-      const val = e.target.value.toLowerCase().trim();
-      list.innerHTML = '';
+    let otherRevealed = false;
+    let activeSeriesCtx = '62';
+    let otherSeriesCtx = '128';
+    let otherMatchesCtx = [];
+    let atBottomOnTouchStart = false;
+    let touchStartY = 0;
+    let atBottomScrollTime = 0;
 
-      if (val.length < 1) {
-        toggleOtherGroups(true);
-        return;
+    const isListAtBottom = () =>
+      list.scrollHeight <= list.clientHeight + 4 ||
+      (list.scrollTop + list.clientHeight) >= (list.scrollHeight - 4);
+
+    const buildSeriesMatches = (series, val, activeSem) => {
+      const teacherMap = new Map();
+      const roomSet = new Set();
+
+      const collectFromSlot = (cls, semKey) => {
+        const rawTeachers = (cls.teacher || '').split(/[,/]+/).map(t => t.trim()).filter(Boolean);
+        rawTeachers.forEach(tCode => {
+          if (tCode.toUpperCase() === 'TBA') return;
+          if (!teacherMap.has(tCode)) {
+            const semDict = (typeof facultyBySem !== 'undefined' && facultyBySem[semKey] && facultyBySem[semKey][series]) || null;
+            const campusDict = series === '128'
+              ? (typeof facultyNames128 !== 'undefined' ? facultyNames128 : null)
+              : (typeof facultyNames !== 'undefined' ? facultyNames : null);
+            const fullName = (semDict && (semDict[tCode] || semDict[tCode.toUpperCase()]))
+              || (campusDict && (campusDict[tCode] || campusDict[tCode.toUpperCase()]))
+              || tCode;
+            teacherMap.set(tCode, fullName);
+          }
+        });
+        const rawRooms = (cls.code || '').split(',').map(r => r.trim()).filter(Boolean);
+        rawRooms.forEach(rCode => {
+          if (rCode.toUpperCase() !== 'TBA') roomSet.add(rCode);
+        });
+      };
+
+      if (typeof scheduleMap !== 'undefined') {
+        Object.keys(scheduleMap).forEach(semKey => {
+          const semBatches = scheduleMap[semKey] || {};
+          Object.keys(semBatches).forEach(batchKey => {
+            if (getBatchSeriesFor(semKey, batchKey) !== series) return;
+            semBatches[batchKey].forEach(cls => collectFromSlot(cls, semKey));
+          });
+        });
       }
-      toggleOtherGroups(false);
-
-      let allResults = [];
-
-      // 1. Add Teachers
-      if (typeof facultyNames !== 'undefined') {
-        Object.entries(facultyNames).forEach(([code, name]) =>
-          allResults.push({ type: 'teacher', code, name, source: '62' }));
-      }
-      if (typeof facultyNames128 !== 'undefined') {
-        Object.entries(facultyNames128).forEach(([code, name]) =>
-          allResults.push({ type: 'teacher', code, name, source: '128' }));
-      }
-
-      // 2. Add Rooms
-      if (typeof ROOM_LOCATIONS !== 'undefined') {
-        Object.entries(ROOM_LOCATIONS).forEach(([code, location]) => {
-          allResults.push({ type: 'room', code: code, name: location });
+      if (typeof electivesConfig !== 'undefined' && electivesConfig) {
+        Object.entries(electivesConfig).forEach(([semKey, cfg]) => {
+          Object.values(cfg.options || {}).forEach(opts => {
+            opts.forEach(opt => {
+              (opt.slots || []).forEach(slot => {
+                if ((slot.batches || []).some(b => getBatchSeriesFor(semKey, b) === series)) {
+                  collectFromSlot(slot, semKey);
+                }
+              });
+            });
+          });
         });
       }
 
-      // 3. Filter Matches
-      let matches = allResults.filter(item =>
+      const activeSemDict = (typeof facultyBySem !== 'undefined' && facultyBySem[activeSem] && facultyBySem[activeSem][series]) || null;
+      const results = [];
+
+      teacherMap.forEach((fallbackName, code) => {
+        const displayName = (activeSemDict && (activeSemDict[code] || activeSemDict[code.toUpperCase()])) || fallbackName;
+        results.push({ type: 'teacher', code, name: displayName, source: series });
+      });
+      roomSet.forEach(code => {
+        const loc = (typeof ROOM_LOCATIONS !== 'undefined' && ROOM_LOCATIONS[code])
+          ? ROOM_LOCATIONS[code]
+          : `JIIT-${series}`;
+        results.push({ type: 'room', code, name: loc, source: series });
+      });
+
+      const matches = results.filter(item =>
         item.code.toLowerCase().includes(val) ||
         item.name.toLowerCase().includes(val)
       );
-
-      // 4. Sort
       matches.sort((a, b) => {
         const aCodeStart = a.code.toLowerCase().startsWith(val);
         const bCodeStart = b.code.toLowerCase().startsWith(val);
@@ -2745,57 +2862,134 @@ const TimetableApp = (function () {
         if (!aCodeStart && bCodeStart) return 1;
         return a.name.localeCompare(b.name);
       });
+      return matches;
+    };
 
-      if (matches.length === 0) {
-        list.innerHTML = '<div style="padding:15px; opacity:0.6;">No matches found</div>';
+    const appendSuggestionItem = (item) => {
+      const div = document.createElement('div');
+      div.className = 'suggestion-item';
+
+      const finishSelection = () => {
+        list.innerHTML = '';
+        otherRevealed = false;
+        otherMatchesCtx = [];
+
+        if (dom.filterPanel) {
+          dom.filterPanel.classList.remove('expanded');
+          dom.filterPanel.style.zIndex = '';
+          dom.filterPanel.style.position = '';
+        }
+        if (dom.filterArrow) dom.filterArrow.textContent = '▼';
+
+        if (typeof manageBackdrop === 'function') manageBackdrop(false);
+        setTimeout(() => toggleOtherGroups(true), 300);
+      };
+
+      if (item.type === 'teacher') {
+        div.innerHTML = `<span class="s-code">${item.code}</span> <span class="s-name">${item.name}</span>`;
+        div.onclick = () => {
+          loadTeacherSchedule(item.code, item.name, item.source);
+          input.value = `${item.name} (${item.code})`;
+          finishSelection();
+        };
       } else {
-        matches.slice(0, 15).forEach(item => {
-          const div = document.createElement('div');
-          div.className = 'suggestion-item';
+        div.innerHTML = `<span class="s-code">📍 ${item.code}</span> <span class="s-name" style="font-size:0.8rem">${item.name}</span>`;
+        div.onclick = () => {
+          loadRoomSchedule(item.code, item.name, item.source);
+          input.value = `${item.name} (${item.code})`;
+          finishSelection();
+        };
+      }
+      list.appendChild(div);
+    };
 
-          if (item.type === 'teacher') {
-            // --- TEACHER CLICK ---
-            const codeDisplay = item.source === '128' ? `${item.code} (128)` : item.code;
-            div.innerHTML = `<span class="s-code">${codeDisplay}</span> <span class="s-name">${item.name}</span>`;
-            div.onclick = () => {
-              loadTeacherSchedule(item.code, item.name);
-              input.value = `${item.name} (${codeDisplay})`;
-              list.innerHTML = '';
+    const revealOtherSeries = () => {
+      if (otherRevealed || otherMatchesCtx.length === 0) return;
+      otherRevealed = true;
 
-              if (dom.filterPanel) {
-                dom.filterPanel.classList.remove('expanded');
-                dom.filterPanel.style.zIndex = '';
-                dom.filterPanel.style.position = '';
-              }
-              if (dom.filterArrow) dom.filterArrow.textContent = '▼';
+      const existingCue = list.querySelector('.search-series-cue');
+      if (existingCue) existingCue.remove();
 
-              // Remove the invisible backdrop so you can interact with the table
-              if (typeof manageBackdrop === 'function') manageBackdrop(false);
+      const divider = document.createElement('div');
+      divider.className = 'search-series-divider';
+      divider.innerHTML = `<span>${otherSeriesCtx} starts here</span>`;
+      list.appendChild(divider);
 
-              setTimeout(() => toggleOtherGroups(true), 300);
-            };
-          } else {
-            // --- ROOM CLICK ---
-            div.innerHTML = `<span class="s-code">📍 ${item.code}</span> <span class="s-name" style="font-size:0.8rem">${item.name}</span>`;
-            div.onclick = () => {
-              loadRoomSchedule(item.code, item.name);
-              input.value = `${item.name} (${item.code})`;
-              list.innerHTML = '';
+      otherMatchesCtx.slice(0, 15).forEach(appendSuggestionItem);
+      list.scrollTop = Math.min(list.scrollHeight, list.scrollTop + 48);
+    };
 
-              if (dom.filterPanel) {
-                dom.filterPanel.classList.remove('expanded');
-                dom.filterPanel.style.zIndex = '';
-                dom.filterPanel.style.position = '';
-              }
-              if (dom.filterArrow) dom.filterArrow.textContent = '▼';
+    list.addEventListener('scroll', () => {
+      if (isListAtBottom()) atBottomScrollTime = Date.now();
+    }, { passive: true });
 
-              if (typeof manageBackdrop === 'function') manageBackdrop(false);
+    list.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 1) {
+        touchStartY = e.touches[0].clientY;
+        atBottomOnTouchStart = isListAtBottom();
+      }
+    }, { passive: true });
 
-              setTimeout(() => toggleOtherGroups(true), 300);
-            };
-          }
-          list.appendChild(div);
-        });
+    list.addEventListener('touchmove', (e) => {
+      if (otherRevealed || otherMatchesCtx.length === 0 || !atBottomOnTouchStart) return;
+      if (e.touches && e.touches.length === 1) {
+        const pullUp = touchStartY - e.touches[0].clientY;
+        if (pullUp > 28) {
+          revealOtherSeries();
+        }
+      }
+    }, { passive: true });
+
+    list.addEventListener('wheel', (e) => {
+      if (otherRevealed || otherMatchesCtx.length === 0 || e.deltaY <= 0) return;
+      if (!isListAtBottom()) return;
+      const fitsAll = list.scrollHeight <= list.clientHeight + 4;
+      if (fitsAll || (Date.now() - atBottomScrollTime) > 200) {
+        revealOtherSeries();
+      }
+    }, { passive: true });
+
+    input.addEventListener('input', (e) => {
+      const val = e.target.value.toLowerCase().trim();
+      list.innerHTML = '';
+      list.scrollTop = 0;
+      otherRevealed = false;
+      atBottomScrollTime = 0;
+
+      if (val.length < 1) {
+        otherMatchesCtx = [];
+        toggleOtherGroups(true);
+        return;
+      }
+      toggleOtherGroups(false);
+
+      activeSeriesCtx = getActiveSeries();
+      otherSeriesCtx = activeSeriesCtx === '62' ? '128' : '62';
+      const activeSem = String(state.currentSemester);
+
+      const primaryMatches = buildSeriesMatches(activeSeriesCtx, val, activeSem);
+      otherMatchesCtx = buildSeriesMatches(otherSeriesCtx, val, activeSem);
+
+      if (primaryMatches.length === 0) {
+        const emptyMsg = document.createElement('div');
+        emptyMsg.style.cssText = 'padding:14px 15px; opacity:0.6; font-size:0.85rem;';
+        emptyMsg.textContent = `No matches found in ${activeSeriesCtx} Series`;
+        list.appendChild(emptyMsg);
+
+        if (otherMatchesCtx.length > 0) {
+          const cue = document.createElement('button');
+          cue.type = 'button';
+          cue.className = 'search-series-divider search-series-cue';
+          cue.innerHTML = `<span>${otherSeriesCtx} • tap or swipe up</span>`;
+          cue.onclick = (ev) => {
+            ev.stopPropagation();
+            revealOtherSeries();
+          };
+          list.appendChild(cue);
+        }
+      } else {
+        primaryMatches.slice(0, 15).forEach(appendSuggestionItem);
+        if (isListAtBottom()) atBottomScrollTime = Date.now();
       }
     });
   }
@@ -2815,20 +3009,26 @@ const TimetableApp = (function () {
     }
   }
 
-  function loadTeacherSchedule(targetCode, teacherName) {
+  function loadTeacherSchedule(targetCode, teacherName, targetSeries) {
+    const activeSeries = targetSeries || getActiveSeries();
+    if (!state.searchReturnBatch) state.searchReturnBatch = state.currentBatch;
+    state.searchSeries = activeSeries;
+
     if (dom.selectedBatchLabel) dom.selectedBatchLabel.textContent = `Teacher: ${targetCode}`;
     if (dom.floatingBatch) dom.floatingBatch.textContent = `PROF. ${targetCode}`;
 
     const slotMap = new Map();
-    const recordTeacherSlot = (cls, batchList) => {
+    const recordTeacherSlot = (cls, batchList, semId) => {
+      const seriesBatches = (batchList || []).filter(b => getBatchSeriesFor(semId, b) === activeSeries);
+      if (seriesBatches.length === 0) return;
       const teachers = (cls.teacher || '').split(/[/,]/).map(t => t.trim());
       if (!teachers.includes(targetCode)) return;
       const key = `${cls.day}-${cls.start}-${cls.title}-${cls.code}`;
       if (!slotMap.has(key)) {
-        slotMap.set(key, { ...cls, batchNames: [...batchList] });
+        slotMap.set(key, { ...cls, _sem: semId, batchNames: [...seriesBatches] });
       } else {
         const existing = slotMap.get(key);
-        batchList.forEach(b => {
+        seriesBatches.forEach(b => {
           if (!existing.batchNames.includes(b)) existing.batchNames.push(b);
         });
       }
@@ -2838,15 +3038,15 @@ const TimetableApp = (function () {
       Object.keys(scheduleMap || {}).forEach(semId => {
         const semBatches = scheduleMap[semId];
         Object.keys(semBatches || {}).forEach(batchName => {
-          semBatches[batchName].forEach(cls => recordTeacherSlot(cls, [batchName]));
+          semBatches[batchName].forEach(cls => recordTeacherSlot(cls, [batchName], semId));
         });
       });
     }
     if (typeof electivesConfig !== 'undefined' && electivesConfig) {
-      Object.values(electivesConfig).forEach(cfg => {
+      Object.entries(electivesConfig).forEach(([semId, cfg]) => {
         Object.values(cfg.options || {}).forEach(opts => {
           opts.forEach(opt => {
-            (opt.slots || []).forEach(slot => recordTeacherSlot(slot, slot.batches || []));
+            (opt.slots || []).forEach(slot => recordTeacherSlot(slot, slot.batches || [], semId));
           });
         });
       });
@@ -3801,7 +4001,7 @@ const TimetableApp = (function () {
     const countLabel = active < total
       ? `${active}/${total} batches`
       : `${total} batch${total === 1 ? '' : 'es'}`;
-    titleEl.textContent = `✦ Shift: ${displayTitle} (${countLabel} • ${getTeacherDisplayName(shiftCtx.cls.teacher)})`;
+    titleEl.textContent = `✦ Shift: ${displayTitle} (${countLabel} • ${getTeacherDisplayName(shiftCtx.cls.teacher, state.currentSemester, shiftCtx.batches[0] || state.currentBatch)})`;
   }
 
   function updateShiftBatchStripUI() {
@@ -4072,7 +4272,7 @@ const TimetableApp = (function () {
     document.getElementById('modal-subject').textContent = statusText;
     document.getElementById('modal-time').textContent = `${state.dayNames[slot.day]} • ${formatTimeRange(slot.start, slot.duration)}${slot.isLunch ? ' (Lunch)' : ''}`;
     document.getElementById('modal-type').textContent = slot.status === 'free' ? 'Available' : 'Conflict';
-    document.getElementById('modal-teacher').textContent = slot.teacherFree ? `${getTeacherDisplayName(state.shiftMode.cls.teacher)} (Free)` : `Busy: ${slot.teacherConflict}`;
+    document.getElementById('modal-teacher').textContent = slot.teacherFree ? `${getTeacherDisplayName(state.shiftMode.cls.teacher, state.currentSemester, state.shiftMode.batches[0] || state.currentBatch)} (Free)` : `Busy: ${slot.teacherConflict}`;
     document.getElementById('modal-batch').textContent = slot.batchFree
       ? `All ${state.shiftMode.batches.length} Free`
       : (slot.busyBatches.length === 0 && slot.hasHardElecClash)

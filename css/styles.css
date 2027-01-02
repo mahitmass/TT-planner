@@ -1418,6 +1418,40 @@ select:focus {
   color: var(--accent-color);
 }
 
+/* Dashed boundary separating active series from other series in Search */
+.search-series-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+.search-series-divider::before,
+.search-series-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed rgba(167, 139, 250, 0.45);
+}
+
+.search-series-cue {
+  cursor: pointer;
+}
+
+.search-series-cue:hover {
+  color: var(--accent-color);
+  opacity: 1;
+}
+
 .s-name {
   opacity: 0.8;
   font-size: 0.9rem;

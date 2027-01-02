@@ -255,13 +255,32 @@ let lunchHoursObj = {
 
 const mergedTeachers62 = { ...(dictionaries.teachers62 || {}) };
 const mergedTeachers128 = { ...(dictionaries.teachers128 || {}) };
+let facultyBySemObj = {};
 
 if (loadFallbackFromJiitTT) {
     const fb = loadFallbackFromJiitTT(existingPairs, ['2', '4']);
     if (fb) {
         lunchHoursObj = { ...lunchHoursObj, ...fb.lunchHours };
 
-        // Fill ONLY missing teacher abbreviations (never overwrite existing dictionary entries)
+        // Per-(sem, series) faculty table: for fallback 128 grids (2-128, 4-128) and 62 Sem 2,
+        // use the exact verified semester table so collisions (ANK, SAK, AKB, AKM, HMA, HMB, PRV, SHA, etc.)
+        // never resolve to the wrong person! Keep 62 Sem 4's authoritative dictionaries.teachers62 untouched.
+        Object.entries(fb.facultyBySem || {}).forEach(([sem, seriesMap]) => {
+            if (!facultyBySemObj[sem]) facultyBySemObj[sem] = {};
+            Object.entries(seriesMap).forEach(([ser, map]) => {
+                if (existingPairs.has(`${sem}-${ser}`)) {
+                    // Authoritative raw_data Excel (e.g. 4-62): keep dictionaries.teachers62/128 winning
+                    const base = ser === '128' ? (dictionaries.teachers128 || {}) : (dictionaries.teachers62 || {});
+                    facultyBySemObj[sem][ser] = { ...map, ...base };
+                } else {
+                    // Fallback grid (2-62, 2-128, 4-128): semester-specific table wins
+                    const base = ser === '128' ? (dictionaries.teachers128 || {}) : (dictionaries.teachers62 || {});
+                    facultyBySemObj[sem][ser] = { ...base, ...map };
+                }
+            });
+        });
+
+        // Fill ONLY missing teacher abbreviations in top-level maps (never overwrite existing dictionary entries)
         Object.entries(fb.faculty62 || {}).forEach(([k, v]) => {
             if (!mergedTeachers62[k] && v) mergedTeachers62[k] = v;
         });
@@ -343,7 +362,7 @@ semesters.forEach((sem, k) => {
 });
 scheduleMapString += "}";
 
-let fileContent = `// AUTOMATICALLY GENERATED\n// Fallback grids for 62 Sem 2, 128 Sem 2, 128 Sem 4 sourced from https://github.com/8BitsLife/jiit-tt (MIT License, Copyright (c) 2026 Gajanan Ji Sarvesh).\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst lunchHours = ${JSON.stringify(lunchHoursObj, null, 2)};\nconst electivesConfig = ${JSON.stringify(electivesConfigObj, null, 2)};\nconst facultyNames = ${JSON.stringify(mergedTeachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(mergedTeachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
+let fileContent = `// AUTOMATICALLY GENERATED\n// Fallback grids for 62 Sem 2, 128 Sem 2, 128 Sem 4 sourced from https://github.com/8BitsLife/jiit-tt (MIT License, Copyright (c) 2026 Gajanan Ji Sarvesh).\nconst scheduleMap = ${scheduleMapString};\nconst batchSeries = ${JSON.stringify(batchSeriesMap, null, 2)};\nconst lunchHours = ${JSON.stringify(lunchHoursObj, null, 2)};\nconst electivesConfig = ${JSON.stringify(electivesConfigObj, null, 2)};\nconst facultyBySem = ${JSON.stringify(facultyBySemObj, null, 2)};\nconst facultyNames = ${JSON.stringify(mergedTeachers62, null, 2)};\nconst facultyNames128 = ${JSON.stringify(mergedTeachers128, null, 2)};\nconst ROOM_LOCATIONS = ${JSON.stringify(staticData.classroomLocations, null, 2)};\n`;
 fs.writeFileSync('../js/data.js', fileContent);
 
 // === ACCURACY AUDIT REPORT ===
@@ -363,7 +382,7 @@ semesters.forEach(sem => {
     let coreTotal = 0;
     batches.forEach(b => {
         const s = (batchSeriesMap[sem] && batchSeriesMap[sem][b]) || '62';
-        const tDict = s === '128' ? allTeacherDict128 : allTeacherDict62;
+        const tDict = (facultyBySemObj[sem] && facultyBySemObj[sem][s]) || (s === '128' ? allTeacherDict128 : allTeacherDict62);
         seriesCount[s] = (seriesCount[s] || 0) + 1;
         coreTotal += finalBatches[sem][b].length;
         finalBatches[sem][b].forEach(c => {
@@ -371,7 +390,7 @@ semesters.forEach(sem => {
             if (!c.code || c.code === 'TBA') tbaRooms++;
             else c.code.split(',').map(r => r.trim()).filter(Boolean).forEach(r => { if (!staticData.classroomLocations[r]) missingRooms.add(r); });
             if (!c.teacher || c.teacher === 'TBA') tbaTeachers++;
-            else c.teacher.split(/[,/\s]+/).map(t => t.trim().toUpperCase()).filter(Boolean).forEach(t => { if (t !== 'TBA' && !tDict[t] && !allTeacherDict62[t] && !allTeacherDict128[t]) unmappedTeachers.add(`${s}:${t}`); });
+            else c.teacher.split(/[,/]+/).map(t => t.trim()).filter(Boolean).forEach(t => { if (t.toUpperCase() !== 'TBA' && !tDict[t] && !tDict[t.toUpperCase()] && !allTeacherDict62[t] && !allTeacherDict128[t]) unmappedTeachers.add(`${s}:${t}`); });
             if (/^\d{2}[A-Z]\d+[A-Z]{2}\d+$/.test(c.title.replace(/\s*\(G\d+\)$/, ''))) unmappedSubjects.add(c.title);
         });
     });
