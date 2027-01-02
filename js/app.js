@@ -169,6 +169,48 @@ const TimetableApp = (function () {
 
   
   // ==================== SHARED BATCHES HELPER ====================
+  // Compress consecutive batch numbers (>=3) into en-dash ranges, e.g. "A1–A5, A7, A8, A10, A15–A18"
+  function formatBatchRanges(batches) {
+    if (!Array.isArray(batches) || batches.length === 0) return '';
+    const unique = [...new Set(batches.map(b => String(b).trim()).filter(Boolean))];
+    const parsed = [];
+    const other = [];
+
+    unique.forEach(b => {
+      const m = b.match(/^([A-Za-z]+)(\d+)$/);
+      if (m) {
+        parsed.push({ raw: b, prefix: m[1].toUpperCase(), num: parseInt(m[2], 10) });
+      } else {
+        other.push(b);
+      }
+    });
+
+    parsed.sort((a, b) => a.prefix.localeCompare(b.prefix) || a.num - b.num);
+
+    const out = [];
+    let i = 0;
+    while (i < parsed.length) {
+      const start = parsed[i];
+      let end = start;
+      let j = i + 1;
+      while (j < parsed.length && parsed[j].prefix === start.prefix && parsed[j].num === end.num + 1) {
+        end = parsed[j];
+        j++;
+      }
+      const runLen = j - i;
+      if (runLen >= 3) {
+        out.push(`${start.prefix}${start.num}–${end.prefix}${end.num}`);
+      } else if (runLen === 2) {
+        out.push(`${start.raw}, ${end.raw}`);
+      } else {
+        out.push(start.raw);
+      }
+      i = j;
+    }
+
+    return out.concat(other).join(', ');
+  }
+
   function findSharedBatches(targetClass, ignoreCustomMode = false) {
     if (state.isTeacherMode || state.isRoomMode || (!ignoreCustomMode && state.isCustomMode)) return [];
     if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
@@ -932,6 +974,48 @@ const TimetableApp = (function () {
 
 
   // ==================== SHARED BATCHES HELPER ====================
+  // Compress consecutive batch numbers (>=3) into en-dash ranges, e.g. "A1–A5, A7, A8, A10, A15–A18"
+  function formatBatchRanges(batches) {
+    if (!Array.isArray(batches) || batches.length === 0) return '';
+    const unique = [...new Set(batches.map(b => String(b).trim()).filter(Boolean))];
+    const parsed = [];
+    const other = [];
+
+    unique.forEach(b => {
+      const m = b.match(/^([A-Za-z]+)(\d+)$/);
+      if (m) {
+        parsed.push({ raw: b, prefix: m[1].toUpperCase(), num: parseInt(m[2], 10) });
+      } else {
+        other.push(b);
+      }
+    });
+
+    parsed.sort((a, b) => a.prefix.localeCompare(b.prefix) || a.num - b.num);
+
+    const out = [];
+    let i = 0;
+    while (i < parsed.length) {
+      const start = parsed[i];
+      let end = start;
+      let j = i + 1;
+      while (j < parsed.length && parsed[j].prefix === start.prefix && parsed[j].num === end.num + 1) {
+        end = parsed[j];
+        j++;
+      }
+      const runLen = j - i;
+      if (runLen >= 3) {
+        out.push(`${start.prefix}${start.num}–${end.prefix}${end.num}`);
+      } else if (runLen === 2) {
+        out.push(`${start.raw}, ${end.raw}`);
+      } else {
+        out.push(start.raw);
+      }
+      i = j;
+    }
+
+    return out.concat(other).join(', ');
+  }
+
   function findSharedBatches(targetClass, ignoreCustomMode = false) {
     if (state.isTeacherMode || state.isRoomMode || (!ignoreCustomMode && state.isCustomMode)) return [];
     if (targetClass.electiveCategory && Array.isArray(targetClass.sharedBatches)) {
@@ -1367,11 +1451,11 @@ const TimetableApp = (function () {
 
     let sharedBatchesHtml = '';
     if (state.isRoomMode) {
-        sharedBatchesHtml = `<span class="info-badge">👥 ${cls.batchNames ? cls.batchNames.join(', ') : ''}</span>`;
+        sharedBatchesHtml = `<span class="info-badge">👥 ${cls.batchNames ? formatBatchRanges(cls.batchNames) : ''}</span>`;
     } else if (!state.isTeacherMode && !state.isCustomMode) {
         const shared = findSharedBatches(cls);
         if (shared.length > 0) {
-            sharedBatchesHtml = `<span class="info-badge">👥 +${shared.join(', ')}</span>`;
+            sharedBatchesHtml = `<span class="info-badge">👥 +${formatBatchRanges(shared)}</span>`;
         }
     }
 
@@ -1655,7 +1739,7 @@ const TimetableApp = (function () {
 
     let extraBatchesHtml = '';
     if (state.isRoomMode) {
-        extraBatchesHtml = `<span class="cell-room" style="color:var(--text-muted); font-size: 0.65rem; display:block; margin-top:2px;">${cls.batchNames ? cls.batchNames.join(', ') : ''}</span>`;
+        extraBatchesHtml = `<span class="cell-room" style="color:var(--text-muted); font-size: 0.65rem; display:block; margin-top:2px;">${cls.batchNames ? formatBatchRanges(cls.batchNames) : ''}</span>`;
     }
 
     let innerHtml = `
@@ -2253,12 +2337,14 @@ const TimetableApp = (function () {
     
     if (primaryCls.batchNames && Array.isArray(primaryCls.batchNames)) {
       // Handles Teacher and Room modes
-      displayBatch = primaryCls.batchNames.join(', ');
+      displayBatch = formatBatchRanges(primaryCls.batchNames);
     } else if (!state.isTeacherMode && !state.isRoomMode) {
       // Handles standard & custom Student mode to show shared batches
       const shared = findSharedBatches(primaryCls, true);
-      if (shared.length > 0) {
-        displayBatch = `${state.currentBatch} + ${shared.join(' + ')}`;
+      if (shared.length === 1) {
+        displayBatch = `${state.currentBatch} + ${shared[0]}`;
+      } else if (shared.length > 1) {
+        displayBatch = formatBatchRanges([state.currentBatch, ...shared]);
       }
     }
 
@@ -3379,9 +3465,13 @@ const TimetableApp = (function () {
     const cats = getBatchElectiveCategories(sem, batch);
     if (cats.length === 0) return;
     const done = Storage.get(`electivesSetupDone_${sem}`, 'false') === 'true';
-    if (!done) {
-      openElectiveModal();
+    if (done) return;
+    // Also skip auto-prompt if electives are already saved for any batch in this semester
+    if (typeof Storage.hasAnyPrefix === 'function' && Storage.hasAnyPrefix(`selectedElectives_${sem}_`)) {
+      Storage.set(`electivesSetupDone_${sem}`, 'true');
+      return;
     }
+    openElectiveModal();
   }
 
   function initElectiveModal() {
@@ -3771,7 +3861,8 @@ const TimetableApp = (function () {
           detail = `Teacher free, but ${shiftCtx.batches.length} batches have overlapping electives: ${shown}${extra}`;
         } else {
           statusLabel = 'Only Teacher Free';
-          detail = `Batch busy (${slot.busyBatches.length}/${shiftCtx.batches.length}): ${slot.busyBatches.slice(0, 6).join(', ')}${slot.busyBatches.length > 6 ? '...' : ''}`;
+          const rangeText = formatBatchRanges(slot.busyBatches);
+          detail = `Batch busy (${slot.busyBatches.length}/${shiftCtx.batches.length}): ${rangeText}`;
         }
       }
 
@@ -3880,7 +3971,7 @@ const TimetableApp = (function () {
       ? `All ${state.shiftMode.batches.length} Free`
       : (slot.busyBatches.length === 0 && slot.hasHardElecClash)
         ? `Elective clash across ${state.shiftMode.batches.length} batches`
-        : `Busy (${slot.busyBatches.length}): ${slot.busyBatches.join(', ')}`;
+        : `Busy (${slot.busyBatches.length}): ${formatBatchRanges(slot.busyBatches)}`;
     document.getElementById('modal-room').textContent = slot.freeRooms.length > 0 ? slot.freeRooms.join(', ') : 'None free';
 
     if (slot.elecClashCount > 0) {
